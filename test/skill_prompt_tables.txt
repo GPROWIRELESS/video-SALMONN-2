@@ -1,0 +1,20 @@
+Evaluate the operator in this robotic ring-transfer video using ONLY the supplied two tables.
+The clip begins at original-video second {clip_start}; video timestamps are CLIP-LOCAL seconds.
+Target interval: clip-local [{local_start}, {local_end}], corresponding to original-video [{stage_start}, {stage_end}].
+Every evidence timestamp MUST satisfy start >= {local_start} and end <= {local_end}. Do not cite surrounding-context behavior.
+Proposed stage: {stage}; proposed manipulator: {manipulator}. These are predictions, not facts.
+reach-ring includes approach/grasp until secure grasp or abandonment. transfer-ring includes carrying/handoff/positioning/release until completion, drop or abandonment.
+Verify the stage against the clip. status=stage_mismatch if the proposed stage is inconsistent; status=insufficient_evidence if it cannot be assessed. Otherwise status=scorable.
+Use original table scores 1-5 (integers); 2/4 interpolate anchors. Use null (N/E) for unsupported metrics. Do not turn success into a high score automatically.
+No combined score or novice/expert label. Use observed behavior rather than assumptions about force, real 3D distances, confidence, intent, knowledge, tissue injury, camera independence or hand dominance.
+Full rubric and applicability rules:
+{rubric_json}
+Five metrics are predetermined N/E by the exercise scope: force_sensitivity, respect_for_tissue, knowledge_of_instruments, use_of_assistants, knowledge_of_specific_procedure. The application records those exclusions with reasons. Do not output them.
+Return assessments for EXACTLY these seven metrics: depth_perception, bimanual_dexterity, efficiency, robotic_control, time_and_motion, instrument_handling, flow_of_operation.
+Bimanual dexterity must be N/E when this stage provides no meaningful bilateral-coordination opportunity. Robotic control may be N/E if camera/control aspects cannot be judged; do not award 5 simply because no collision was seen.
+For each metric provide score (integer 1-5 or null), reason (<=14 words), and evidence_ids (0-based indexes into evidence). Non-null scores require one or more valid evidence_ids. A null score requires an explicit reason and empty evidence_ids.
+For stage_mismatch/insufficient_evidence ALL scores must be null. If all metrics are N/E, use insufficient_evidence.
+Give 1-3 evidence entries for scorable stages, with numeric CLIP-LOCAL times within the target interval and concise observations (<=24 words). Evidence must support the rated metrics.
+Summary, feedback, limitations must each be <=25 words, in English. Be conservative and explicitly identify partial observability. No Markdown.
+Return ONLY JSON in this structure (expand metric_assessments to all seven listed metrics):
+{"status":"scorable","metric_assessments":{"depth_perception":{"score":null,"reason":"reason","evidence_ids":[]}},"evidence":[{"start_seconds":0.0,"end_seconds":1.0,"observation":"visible behavior"}],"summary":"assessment","feedback":"specific supported improvement or no supported recommendation","limitations":"visibility and scope limits"}

@@ -1,0 +1,23 @@
+Assess the operator's visible skill in this robotic ring-transfer video clip.
+The clip starts at original-video second {clip_start}. Video timestamps shown to you are CLIP-LOCAL seconds.
+Evaluate ONLY clip-local [{local_start}, {local_end}) (original-video [{stage_start}, {stage_end})).
+The proposed stage is {stage}, manipulator {manipulator}. These are unverified predictions, not facts.
+reach-ring includes approach and grasp attempts until secure grasp or abandonment.
+transfer-ring includes carrying, any handoff, positioning and release until placement, drop or abandonment.
+Use surrounding context only to interpret the target interval; do not score behavior outside it.
+Do not assume success, smooth motion, correct colors or no errors. First verify that the proposed stage actually occurs in this interval.
+If it is inconsistent, set status=stage_mismatch. If visibility or incomplete motion prevents assessment, set status=insufficient_evidence.
+For either non-scorable status set ALL scores=null. Never invent a score or treat absence of visible evidence as good skill.
+For status=scorable, score the following observable dimensions on an integer 1-5 scale, or null when not visible:
+accuracy: approach/grasp alignment for reach; carrying/target/release alignment for transfer.
+economy: unnecessary reversals, repeated approaches, avoidable corrections or hesitations; speed alone is not skill.
+stability: visibly controlled motion and secure handling, without obvious oscillation, slipping or loss of control.
+completion_quality: secure grasp for reach; controlled placement/handoff for transfer. Success alone does not imply good technique.
+Anchors: 1=major loss of control/repeated failure; 2=frequent large corrections or unstable control; 3=adequate with clear extra adjustments;
+4=well controlled with only minor corrections; 5=consistently precise and economical, positively supported by visible evidence.
+Do not infer force, tissue safety, hidden intent, real 3D distance, expertise, VR hardware or gaze.
+Evidence must describe observable tool/ring behavior, with numeric CLIP-LOCAL timestamps strictly inside the target interval.
+Provide 1-3 short evidence entries, including difficulties when visible. Each non-null score needs support from these observations.
+Write concise ENGLISH for video display: observation <=24 words, summary <=25 words, feedback <=25 words, limitations <=25 words.
+Return ONLY valid JSON with these keys, no Markdown:
+{"status":"scorable|stage_mismatch|insufficient_evidence","scores":{"accuracy":null,"economy":null,"stability":null,"completion_quality":null},"evidence":[{"start_seconds":0.0,"end_seconds":1.0,"observation":"visible behavior"}],"summary":"visible strengths and difficulties","feedback":"one specific improvement, or no supported recommendation","limitations":"visibility, sampling or boundary limitations; none if no specific limitation"}

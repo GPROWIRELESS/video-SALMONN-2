@@ -1,0 +1,17 @@
+{
+  "version": 2,
+  "approach": "additive v1 extension; same two stages and both original scoring contracts",
+  "details_source": "/home/yxl3527/.codex/attachments/06e802d2-162c-46e5-9a45-e66d15393198/Pasted text.txt",
+  "generated_files": {
+    "skill_details_v2.txt": "d4c3abc2caa02785573fb877586f11504872274afdb2f563cfb1c7efe55ee276",
+    "skill_prompt_v2.txt": "106d30b38d2b1d7d4e7780342d3be3fd950cfcd759c92cb892ffccc66d3e844a",
+    "skill_prompt_tables_v2.txt": "24b60b4e2b142a30d0bcb3092dbf93eec09c239afe6df8c2221c183d4ecce491",
+    "prompts_v2.txt": "f271b22f3b955577cc821a9dadf4ea80dac5c4db64fa5feb4e36c4ebfce32f31",
+    "skill_rubric_tables_v2.json": "3f320e0aff9ce7ef7a8d309620cb3915b03862672441d34cf81064b4cbcc5471"
+  },
+  "preserved_sources": {
+    "skill_prompt.txt": "ced9278b7069947ad001c5285ded96c51bec83d956d8411b3ad18b0dbbc1a00b",
+    "skill_prompt_tables.txt": "694af08629dcbc6e83145270b154c842c1846eacdda20b6a13ed8e688708f0f8",
+    "prompts.txt": "73130d6c7d9cbf627d6030fd9a673a38956560dca3e6534dd765e7789b42fd98"
+  }
+}

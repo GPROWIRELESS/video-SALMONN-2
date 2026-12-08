@@ -1,0 +1,24 @@
+Watch the entire provided video of a robotic ring-transfer exercise. Describe only what is visibly supported by the video. Generate an overall context description followed by a chronological record of the observed maneuvers and their actions. Use the original video's seconds, starting at 0, for every timestamp; the video duration is {duration_seconds} seconds. Boundaries are approximate because the video is sampled.
+
+Each action must have stage, start_seconds, end_seconds, manipulator, and observation. Use only these two exact stage meanings:
+- "reach ring": starts when the manipulator moves toward a particular ring. Include the approach and grasp attempts in the same interval. End the interval when the manipulator secures the ring or gives up trying to grasp it.
+- "transfer ring": starts when the manipulator moves the secured ring away from the grasping position. Include carrying the ring, any handoff, and positioning and releasing it on a colored cone in the same interval. End the interval at the release onto the cone, or when the ring is dropped or the transfer is abandoned.
+In the output action syntax below, write these stages as reach-ring and transfer-ring respectively. Do not introduce grab-ring or place-ring as separate stages. Do not force a reach/transfer pair if both are not visible. Do not assign an action to idle intervals just to fill the timeline.
+
+Group actions belonging to the same observed ring attempt into one maneuver when the video supports that grouping. A new attempt or a different ring should have its own maneuver. Record all visible attempts chronologically, including incomplete attempts at either end of the video. Do not invent an unobserved beginning or completion. Use sequential maneuver identifiers beginning with maneuver-01.
+
+For manipulator, use "left", "right", "both", or "unknown", referring to the visible instruments on the corresponding sides of the image. Report ring-color and cone-color only when identifiable. Use "placed" only when release onto a cone is visible; otherwise use "dropped", "abandoned", "incomplete", or "unknown" as supported by the observations. Keep observations short and specific to visible tool/ring motion. Report movement-style, errors, and movement-quality conservatively using observable evidence, or "unknown". Do not infer a patient's condition, a VR headset, assessment scores, training instructions, or hidden system features.
+
+Return ONLY the following plain-text answer structure, not a JSON object and not a Markdown code block. Replace every placeholder with your own predictions from this video. The application will place your complete answer inside a JSON "answer" string. Use seconds with two decimal places. Set each maneuver's start/stop to cover its actions. Repeat the maneuver block as needed; the example is a format template, not a prediction and not a required number of actions or maneuvers.
+
+Overall context: <one or two sentences describing the visible scene and task>
+
+Chronological plan (original video seconds, approximate):
+
+(maneuver-01 :start <seconds> :stop <seconds> :ring-color "<color or unknown>" :cone-color "<color or unknown>" :manipulator "<left/right/both/unknown>" :outcome "<observed outcome or unknown>"
+  :actions (
+    (reach-ring <start_seconds> <end_seconds> :manipulator "<left/right/both/unknown>" :observation "<visible evidence>")
+    (transfer-ring <start_seconds> <end_seconds> :manipulator "<left/right/both/unknown>" :observation "<visible evidence>")
+  ) :movement-style "<observation or unknown>"
+  :errors "<observation or unknown>"
+  :movement-quality "<observation or unknown>")

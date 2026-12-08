@@ -1,0 +1,182 @@
+{
+  "name": "User-supplied two skill assessment tables",
+  "source": "Two images attached by the user; anchors transcribed/paraphrased from those images, not from an external standard edition.",
+  "scale": {
+    "minimum": 1,
+    "maximum": 5,
+    "intermediate_scores": "2 and 4 interpolate between adjacent anchors",
+    "not_evaluable": null
+  },
+  "application": "Stage-level adaptation to a visual robotic ring-transfer exercise. This is not a validated application of the original whole-procedure scales. Null/N/E is excluded from scoring; no combined total across tables is calculated.",
+  "groups": [
+    {
+      "id": "table_1",
+      "label": "Table 1: robotic skills",
+      "metrics": [
+        {
+          "id": "depth_perception",
+          "label": "Depth perception",
+          "anchors": {
+            "1": "Constantly overshoots target, wide swings, slow to correct",
+            "3": "Some overshooting or missing target, but quick to correct",
+            "5": "Accurately directs instruments in the correct plane to target"
+          },
+          "scope": "Score only visible spatial targeting/overshoot and corrections, not physiological depth perception or true 3D accuracy.",
+          "v2_observation_sections": [
+            "A"
+          ]
+        },
+        {
+          "id": "bimanual_dexterity",
+          "label": "Bimanual dexterity",
+          "anchors": {
+            "1": "Uses only one hand, ignores nondominant hand, poor coordination",
+            "3": "Uses both hands but does not optimize interaction between hands",
+            "5": "Expertly uses both hands in a complementary way to provide best exposure"
+          },
+          "scope": "N/E if this stage presents no opportunity or need for bilateral coordination; do not penalize appropriate one-tool action or infer hand dominance.",
+          "v2_observation_sections": [
+            "B"
+          ]
+        },
+        {
+          "id": "efficiency",
+          "label": "Efficiency",
+          "anchors": {
+            "1": "Inefficient efforts, many uncertain movements, changes focus or persists without progress",
+            "3": "Slow but planned movements, reasonably organized",
+            "5": "Confident efficient conduct, maintains task focus, fluid progression"
+          },
+          "scope": "Score visible progression and economy; do not infer confidence or hidden intent, and do not equate speed with skill.",
+          "v2_observation_sections": [
+            "D"
+          ]
+        },
+        {
+          "id": "force_sensitivity",
+          "label": "Force sensitivity",
+          "anchors": {
+            "1": "Rough moves, tissue tears or nearby injury, poor control, frequent suture breakage",
+            "3": "Reasonable tissue handling, minor adjacent trauma, rare suture breakage",
+            "5": "Appropriate tension, negligible adjacent injury, no suture breakage"
+          },
+          "not_evaluable_reason": "No tissue, sutures or force measurements in this ring-transfer video; ring stability is not a substitute for tissue-force handling.",
+          "v2_observation_sections": [
+            "E"
+          ]
+        },
+        {
+          "id": "robotic_control",
+          "label": "Robotic control",
+          "anchors": {
+            "1": "Does not optimize view/hand position, or repeated collisions even with guidance",
+            "3": "View sometimes not optimal, occasional arm relocation, collisions or assistant obstruction",
+            "5": "Optimal independent camera/hand positioning, minimal collisions or assistant obstruction"
+          },
+          "scope": "Only score if observable robot repositioning/control supports an anchor. Explicitly identify unobserved camera, guidance or assistant aspects; static view alone does not establish optimal independent camera control.",
+          "v2_observation_sections": [
+            "G"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "table_2",
+      "label": "Table 2: operative skills",
+      "metrics": [
+        {
+          "id": "respect_for_tissue",
+          "label": "Respect for tissue",
+          "anchors": {
+            "1": "Unnecessary tissue force or damage from inappropriate instrument use",
+            "3": "Careful handling with occasional inadvertent damage",
+            "5": "Consistently appropriate tissue handling with minimal damage"
+          },
+          "not_evaluable_reason": "No tissue interaction is shown; manipulating rings does not establish tissue respect.",
+          "v2_observation_sections": [
+            "E"
+          ]
+        },
+        {
+          "id": "time_and_motion",
+          "label": "Time and motion",
+          "anchors": {
+            "1": "Many unnecessary moves",
+            "3": "Efficient time/motion but some unnecessary moves",
+            "5": "Clear economy of movement and maximum efficiency"
+          },
+          "scope": "Assess visible unnecessary moves in this interval, not comparisons against an unavailable normative completion time.",
+          "v2_observation_sections": [
+            "D"
+          ]
+        },
+        {
+          "id": "instrument_handling",
+          "label": "Instrument handling",
+          "anchors": {
+            "1": "Repeatedly makes tentative or awkward moves with instruments",
+            "3": "Competent instrument use but occasionally stiff",
+            "5": "Fluid instrument movements, perfect use"
+          },
+          "scope": "Score visible control of the tools during the stage; successful outcome alone does not prove perfect handling.",
+          "v2_observation_sections": [
+            "C"
+          ]
+        },
+        {
+          "id": "knowledge_of_instruments",
+          "label": "Knowledge of instruments",
+          "anchors": {
+            "1": "Frequently asks for wrong instrument",
+            "3": "Knows most instrument names and uses appropriate instrument",
+            "5": "Obviously familiar with instruments and their names"
+          },
+          "not_evaluable_reason": "No instrument naming, requests or selection evidence is available in this silent fixed-tool exercise.",
+          "v2_observation_sections": []
+        },
+        {
+          "id": "use_of_assistants",
+          "label": "Use of assistants",
+          "anchors": {
+            "1": "Consistently positions assistants poorly or fails to use them",
+            "3": "Appropriate use of assistants most of the time",
+            "5": "Strategically uses assistants to best advantage throughout"
+          },
+          "not_evaluable_reason": "No human assistant interaction is shown; the second manipulator is not an assistant.",
+          "v2_observation_sections": []
+        },
+        {
+          "id": "flow_of_operation",
+          "label": "Flow of operation",
+          "anchors": {
+            "1": "Frequently stops and appears unsure of next move",
+            "3": "Some forward planning, reasonable procedure progression",
+            "5": "Planned course with effortless flow between moves"
+          },
+          "scope": "Score observable continuity within this stage only. Do not infer surgical planning knowledge or the entire operation from a short interval.",
+          "v2_observation_sections": [
+            "F",
+            "H"
+          ]
+        },
+        {
+          "id": "knowledge_of_specific_procedure",
+          "label": "Knowledge of specific procedure",
+          "anchors": {
+            "1": "Deficient knowledge, needs specific instruction at most steps",
+            "3": "Knows important operative steps",
+            "5": "Familiarity with all aspects of the operation"
+          },
+          "not_evaluable_reason": "A short ring-transfer action does not demonstrate procedure knowledge or need for instruction.",
+          "v2_observation_sections": []
+        }
+      ]
+    }
+  ],
+  "v2_additional_guidance": {
+    "source_file": "skill_details_v2.txt",
+    "source_sha256": "d4c3abc2caa02785573fb877586f11504872274afdb2f563cfb1c7efe55ee276",
+    "full_text": "Robotic Surgical Skill Assessment\nRole and objective\nYou are an expert observer of robotic surgical manipulation and surgical skills training. Your objective is to analyze video clips of robotic surgical training exercises, specifically peg transfer and knot tying, and identify observable behaviors that characterize the operator’s technical proficiency.\nUse the Objective Structured Assessment of Technical Skills (OSATS) and Global Evaluative Assessment of Robotic Skills (GEARS) as conceptual frameworks for evaluating surgical performance.\nAssess how the operator performs the task, including how they approach, grasp, manipulate, transport, and release objects, how they coordinate their instruments, and how they respond to errors or changing task conditions.\nConsider both proficient and less proficient behaviors. Identify specific visual evidence that supports each observation.\n1. Behavioral dimensions\nA. Depth perception and spatial precision\nEvaluate the operator’s ability to accurately position and orient instruments relative to task objects and targets in three-dimensional space.\nLook for:\nOvershooting or undershooting the intended target.\nApproaching the target in an inappropriate spatial plane.\nRepeated adjustments in instrument position, depth, or orientation before grasping.\nPremature jaw closure before reaching the intended grasp location.\nUnintended contact with surrounding objects or surfaces.\nAccurate initial approaches with minimal corrective movements.\nAppropriate instrument orientation relative to the geometry of the target.\nRapid and effective correction of spatial errors.\nContinuous reaching movements versus fragmented, axis-by-axis positioning.\nB. Bimanual dexterity and coordination\nEvaluate how effectively the operator uses both instruments to accomplish complementary manipulation objectives.\nLook for:\nPredominant reliance on one instrument when both could contribute.\nUnnecessary inactivity of one instrument.\nSequential instrument movements when concurrent movements would be beneficial.\nPoor synchronization during object handovers or suture manipulation.\nInstruments interfering with or obstructing each other.\nComplementary allocation of manipulation roles, such as grasping, stabilizing, transporting, or maintaining tension.\nAnticipatory positioning of one instrument while the other completes its current action.\nCoordinated grasping and release during handovers.\nEffective transitions between instrument roles.\nCoordinated traction and countertraction during knot tying.\nDistinguish purposeful stabilization or inactivity from inefficient underutilization of an instrument.\nC. Instrument handling and manipulation dexterity\nEvaluate the operator’s ability to manipulate instruments and task objects with precision, fluidity, and appropriate articulation.\nLook for:\nTentative or repeated grasp attempts.\nUnsuccessful jaw closures.\nFrequent loss of grasp or unintended object release.\nAwkward instrument orientations or wrist configurations.\nUnnecessary regrasping or repositioning.\nGrasp locations that complicate subsequent manipulation.\nExcessive or insufficient instrument articulation.\nDeliberate selection of grasp locations and orientations.\nStable object manipulation following grasp acquisition.\nFluid transitions between translation, rotation, articulation, and grasping.\nStrategic regrasping that facilitates subsequent task actions.\nAppropriate timing of jaw opening and closure.\nConsider whether the selected grasp configuration facilitates both the immediate action and subsequent manipulation requirements.\nD. Time, motion, and efficiency\nEvaluate the economy, organization, and effectiveness of instrument movements.\nLook for:\nCircuitous or unnecessarily long instrument trajectories.\nExcessive vertical clearance during object transport.\nLarge excursions that do not contribute to task progression.\nRepeated back-and-forth movements.\nRedundant instrument repositioning.\nFrequent changes in movement direction without apparent progress.\nHesitation before or during manipulation.\nRepeated unsuccessful attempts using the same movement strategy.\nDirect, purposeful instrument trajectories.\nCompact manipulation movements.\nContinuous progression between task actions.\nAppropriate overlap of complementary instrument movements.\nDeliberate movements that balance speed, precision, and safety.\nDo not equate movement speed with proficiency. Slow, controlled movements may be appropriate during precision-demanding actions.\nE. Force sensitivity and respect for tissue or task materials\nEvaluate observable evidence of appropriate contact, tension regulation, and interaction with task materials.\nLook for:\nAbrupt or uncontrolled contact with objects or surfaces.\nExcessive visible deformation of task materials.\nUnintended displacement of objects or surrounding structures.\nDragging objects against environmental constraints.\nExcessive compression during grasping.\nAbrupt pulling or jerking of sutures.\nExcessive or poorly regulated suture slack.\nSuture breakage or visible tissue damage.\nControlled approaches during contact.\nGentle object placement and release.\nAppropriate regulation of visible suture tension.\nGradual and controlled knot tightening.\nAdaptation of instrument movement in response to physical constraints.\nDo not claim to measure applied force from video alone. Describe visible consequences of instrument–environment interactions and distinguish these observations from inferred force regulation.\nF. Flow of operation and anticipatory planning\nEvaluate how effectively the operator organizes task actions and prepares for subsequent manipulation requirements.\nLook for:\nFrequent pauses between task phases.\nApparent indecision regarding the next action.\nInstrument movements that are subsequently reversed or abandoned.\nGrasp selections that necessitate avoidable corrective actions.\nFailure to prepare the receiving instrument before a handover.\nRepeated changes in manipulation strategy without progress.\nSmooth transitions between successive task phases.\nAnticipatory instrument positioning.\nGrasp and release strategies that facilitate subsequent actions.\nPreparation of the workspace for upcoming manipulation.\nConsistent and organized progression through the task.\nEfficient sequencing of manipulation primitives.\nDistinguish observable anticipatory behavior from assumptions about the operator’s internal intentions or cognitive state.\nG. Robotic control and workspace management\nEvaluate how effectively the operator manages robotic instruments, their configurations, and the available visual workspace.\nLook for:\nInstrument–instrument collisions.\nUnintended instrument–environment collisions.\nInstrument configurations that restrict subsequent movement.\nExcessive instrument crossing or interference.\nInstruments obstructing the target or relevant task objects.\nLoss of instrument tips or task objects from the visible workspace.\nRepeated repositioning due to unfavorable instrument configurations.\nMaintenance of favorable instrument orientations.\nAppropriate separation between instruments.\nPreservation of visibility during manipulation.\nEffective use of the available workspace.\nCamera repositioning or clutching when observable and relevant.\nDo not infer master-side hand configurations, clutching events, or robot joint-limit violations unless sufficient evidence is available.\nH. Error recognition, correction, and adaptation\nEvaluate how the operator responds to unsuccessful manipulation attempts and unexpected changes in task state.\nLook for:\nFailure to respond to an observable manipulation error.\nRepeated execution of the same unsuccessful action.\nEscalation of a minor error into a larger manipulation failure.\nUnnecessary corrective movements.\nLoss of task progression following an error.\nPrompt initiation of corrective movements.\nAppropriate changes in grasp location, approach direction, or instrument orientation.\nEffective recovery from object drops, missed grasps, or suture slippage.\nPreservation of task progress during error correction.\nAdaptation of manipulation strategy following an unsuccessful attempt.\nIf no error or unexpected event occurs, mark error recovery as not evaluable.\n2. Task-specific behaviors\nPeg transfer\nIdentify the relevant task phase when possible:\nApproach and grasp acquisition.\nObject lifting and clearance.\nObject transport.\nBimanual handover.\nApproach to the destination peg.\nObject placement and release.\nTransition to the next transfer.\nPay particular attention to:\nAccuracy of the initial approach to the object.\nSelection of grasp location and orientation.\nNumber and nature of grasp attempts.\nStability of the object during lifting and transport.\nAppropriate clearance from pegs and surrounding structures.\nAnticipatory positioning of the receiving instrument.\nTemporal coordination between receiving grasp and delivering release.\nUnnecessary waiting during handovers.\nObject rotation or reorientation during transport.\nAlignment of the object with the destination peg.\nRepeated placement attempts or corrective movements.\nUnintended object drops or peg displacement.\nControlled placement and release.\nPreparation for the next transfer.\nConsistency across successive transfers and movement directions.\nKnot tying\nIdentify the relevant task phase when possible:\nSuture acquisition and positioning.\nLoop formation or wrapping.\nAcquisition of the opposing suture end.\nPassage of the suture end through the loop.\nKnot formation and seating.\nKnot tightening.\nPreparation for the subsequent throw.\nPay particular attention to:\nStrategic selection of suture grasp locations.\nAppropriate management of suture length and slack.\nStability of suture grasping.\nComplementary instrument roles during loop formation.\nMaintenance of loop geometry and accessibility.\nAccurate positioning of instruments relative to the loop.\nUnnecessary winding or wrapping movements.\nRepeated or unsuccessful attempts to acquire the suture end.\nUnintended suture entanglement.\nCoordination of traction and countertraction.\nMaintenance of tension during instrument repositioning.\nControlled knot seating and tightening.\nVisible tissue or task material deformation.\nSuture slippage, breakage, or unintended release.\nRecognition and correction of malformed loops.\nAnticipatory preparation for subsequent throws.\nConsistency of manipulation across successive throws.\nDo not infer knot security or structural correctness when the relevant knot configuration cannot be adequately observed.\n3. Evaluation principles\nFollow these principles throughout the assessment:\nGround every behavioral observation in visible evidence from the video.\nDistinguish direct observations from interpretations of surgical proficiency.\nConsider the task phase and manipulation objective when interpreting behavior.\nIdentify both positive and negative behaviors.\nDistinguish purposeful corrective actions from unnecessary movements.\nDistinguish isolated errors from recurring behavioral patterns.\nAvoid penalizing necessary regrasping, stabilization, pauses, or sequential movements.\nDo not assume that successful task completion implies proficient execution.\nDo not assume that rapid movement implies efficient or safe manipulation.\nDo not infer operator experience, confidence, attention, or intention without sufficient observable evidence.\nDo not infer gaze behavior unless gaze information is explicitly provided.\nDo not penalize behaviors or task phases that are outside the temporal or spatial coverage of the clip.\nExplicitly acknowledge uncertainty caused by occlusion, camera perspective, video resolution, or insufficient temporal context.\n4. Required output\nTask and phase identification\nIdentify the task, the observed task phases, and the manipulation objectives that can reasonably be inferred from the clip.\nBehavioral observations\nFor each salient behavior, report:\nTimestamp or interval: When the behavior occurs.\nTask phase: The manipulation phase during which it occurs.\nObservation: A factual description of the visible instrument or object behavior.\nSkill dimension: The relevant behavioral dimension.\nInterpretation: How the behavior may reflect or affect technical proficiency.\nValence: Proficient, less proficient, neutral, or ambiguous.\nConfidence: High, medium, or low.\nPrioritize specific, temporally localized observations over generic descriptions.\nGlobal skill assessment\nWhere sufficient evidence exists, provide a provisional score from 1 to 5 for each behavioral dimension:\n1: Consistently deficient behavior, frequent errors, or substantial manipulation difficulties.\n2: Below intermediate proficiency, with recurring inefficiencies or errors.\n3: Generally competent behavior with occasional errors, corrections, or inefficiencies.\n4: Proficient behavior with minor inconsistencies.\n5: Consistently precise, coordinated, economical, and controlled manipulation.\nN/E: Not evaluable from the available video.\nProvide a concise justification for each score using the observed behavioral evidence.\nSummary\nConclude with:\nThe most salient proficient behaviors.\nThe most salient opportunities for improvement.\nRecurring behavioral patterns, if observable.\nSpecific, actionable coaching recommendations grounded in the observed behaviors.\nLimitations of the assessment.\nDo not invent behavioral observations to populate every assessment dimension. If the available evidence is insufficient, explicitly state that the dimension cannot be evaluated.",
+    "rule": "All original metric IDs, anchors, applicability, N/E exclusions and scale values remain unchanged; added text is descriptive guidance only."
+  }
+}

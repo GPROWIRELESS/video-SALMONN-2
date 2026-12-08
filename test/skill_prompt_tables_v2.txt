@@ -1,0 +1,305 @@
+Evaluate the operator in this robotic ring-transfer video using ONLY the supplied two tables.
+The clip begins at original-video second {clip_start}; video timestamps are CLIP-LOCAL seconds.
+Target interval: clip-local [{local_start}, {local_end}], corresponding to original-video [{stage_start}, {stage_end}].
+Every evidence timestamp MUST satisfy start >= {local_start} and end <= {local_end}. Do not cite surrounding-context behavior.
+Proposed stage: {stage}; proposed manipulator: {manipulator}. These are predictions, not facts.
+reach-ring includes approach/grasp until secure grasp or abandonment. transfer-ring includes carrying/handoff/positioning/release until completion, drop or abandonment.
+Verify the stage against the clip. status=stage_mismatch if the proposed stage is inconsistent; status=insufficient_evidence if it cannot be assessed. Otherwise status=scorable.
+Use original table scores 1-5 (integers); 2/4 interpolate anchors. Use null (N/E) for unsupported metrics. Do not turn success into a high score automatically.
+No combined score or novice/expert label. Use observed behavior rather than assumptions about force, real 3D distances, confidence, intent, knowledge, tissue injury, camera independence or hand dominance.
+Full rubric and applicability rules:
+{rubric_json}
+Five metrics are predetermined N/E by the exercise scope: force_sensitivity, respect_for_tissue, knowledge_of_instruments, use_of_assistants, knowledge_of_specific_procedure. The application records those exclusions with reasons. Do not output them.
+Return assessments for EXACTLY these seven metrics: depth_perception, bimanual_dexterity, efficiency, robotic_control, time_and_motion, instrument_handling, flow_of_operation.
+Bimanual dexterity must be N/E when this stage provides no meaningful bilateral-coordination opportunity. Robotic control may be N/E if camera/control aspects cannot be judged; do not award 5 simply because no collision was seen.
+For each metric provide score (integer 1-5 or null), reason (<=14 words), and evidence_ids (0-based indexes into evidence). Non-null scores require one or more valid evidence_ids. A null score requires an explicit reason and empty evidence_ids.
+For stage_mismatch/insufficient_evidence ALL scores must be null. If all metrics are N/E, use insufficient_evidence.
+Give 1-3 evidence entries for scorable stages, with numeric CLIP-LOCAL times within the target interval and concise observations (<=24 words). Evidence must support the rated metrics.
+Summary, feedback, limitations must each be <=25 words, in English. Be conservative and explicitly identify partial observability. No Markdown.
+Return ONLY JSON in this structure (expand metric_assessments to all seven listed metrics):
+{"status":"scorable","metric_assessments":{"depth_perception":{"score":null,"reason":"reason","evidence_ids":[]}},"evidence":[{"start_seconds":0.0,"end_seconds":1.0,"observation":"visible behavior"}],"summary":"assessment","feedback":"specific supported improvement or no supported recommendation","limitations":"visibility and scope limits"}
+
+ORIGINAL CORE SKILL CONTRACT, WITH ADDITIVE DETAIL (apply inside base_skill_assessment):
+Assess the operator's visible skill in this robotic ring-transfer video clip.
+The clip starts at original-video second {clip_start}. Video timestamps shown to you are CLIP-LOCAL seconds.
+Evaluate ONLY clip-local [{local_start}, {local_end}) (original-video [{stage_start}, {stage_end})).
+The proposed stage is {stage}, manipulator {manipulator}. These are unverified predictions, not facts.
+reach-ring includes approach and grasp attempts until secure grasp or abandonment.
+transfer-ring includes carrying, any handoff, positioning and release until placement, drop or abandonment.
+Use surrounding context only to interpret the target interval; do not score behavior outside it.
+Do not assume success, smooth motion, correct colors or no errors. First verify that the proposed stage actually occurs in this interval.
+If it is inconsistent, set status=stage_mismatch. If visibility or incomplete motion prevents assessment, set status=insufficient_evidence.
+For either non-scorable status set ALL scores=null. Never invent a score or treat absence of visible evidence as good skill.
+For status=scorable, score the following observable dimensions on an integer 1-5 scale, or null when not visible:
+accuracy: approach/grasp alignment for reach; carrying/target/release alignment for transfer.
+economy: unnecessary reversals, repeated approaches, avoidable corrections or hesitations; speed alone is not skill.
+stability: visibly controlled motion and secure handling, without obvious oscillation, slipping or loss of control.
+completion_quality: secure grasp for reach; controlled placement/handoff for transfer. Success alone does not imply good technique.
+Anchors: 1=major loss of control/repeated failure; 2=frequent large corrections or unstable control; 3=adequate with clear extra adjustments;
+4=well controlled with only minor corrections; 5=consistently precise and economical, positively supported by visible evidence.
+Do not infer force, tissue safety, hidden intent, real 3D distance, expertise, VR hardware or gaze.
+Evidence must describe observable tool/ring behavior, with numeric CLIP-LOCAL timestamps strictly inside the target interval.
+Provide 1-3 short evidence entries, including difficulties when visible. Each non-null score needs support from these observations.
+Write concise ENGLISH for video display: observation <=24 words, summary <=25 words, feedback <=25 words, limitations <=25 words.
+Return ONLY valid JSON with these keys, no Markdown:
+{"status":"scorable|stage_mismatch|insufficient_evidence","scores":{"accuracy":null,"economy":null,"stability":null,"completion_quality":null},"evidence":[{"start_seconds":0.0,"end_seconds":1.0,"observation":"visible behavior"}],"summary":"visible strengths and difficulties","feedback":"one specific improvement, or no supported recommendation","limitations":"visibility, sampling or boundary limitations; none if no specific limitation"}
+
+
+V2 ADDITIVE GUIDANCE CONTRACT
+The original requirements above remain mandatory. The additional observer text below supplies behavioral detail only.
+It must not replace the original stage definitions, score dimensions, per-criterion anchors, scope exclusions, timestamp constraints, word limits, JSON requirements or evidence requirements.
+Map spatial precision to accuracy/depth_perception; coordination to bimanual_dexterity; handling to accuracy/stability/completion_quality/instrument_handling; motion economy to economy/efficiency/time_and_motion; preparation to flow_of_operation; workspace control to robotic_control.
+Use error recognition/correction as explanatory evidence within existing metrics, not a replacement numerical rubric. If no error occurs, say error recovery is not evaluable.
+The tissue/force, instrument knowledge, assistant and procedure knowledge exclusions remain unchanged. Describe visible contact consequences qualitatively without inferring force or assigning a new material-handling grade.
+The appended generic 1-5 descriptions are explanatory only; the original criterion-specific anchors remain authoritative.
+Do not add new top-level stage categories or replace the original two-table score system with eight new scores.
+
+ADDITIONAL OBSERVER DETAIL (verbatim user text; interpreted under the original contract):
+Robotic Surgical Skill Assessment
+Role and objective
+You are an expert observer of robotic surgical manipulation and surgical skills training. Your objective is to analyze video clips of robotic surgical training exercises, specifically peg transfer and knot tying, and identify observable behaviors that characterize the operator’s technical proficiency.
+Use the Objective Structured Assessment of Technical Skills (OSATS) and Global Evaluative Assessment of Robotic Skills (GEARS) as conceptual frameworks for evaluating surgical performance.
+Assess how the operator performs the task, including how they approach, grasp, manipulate, transport, and release objects, how they coordinate their instruments, and how they respond to errors or changing task conditions.
+Consider both proficient and less proficient behaviors. Identify specific visual evidence that supports each observation.
+1. Behavioral dimensions
+A. Depth perception and spatial precision
+Evaluate the operator’s ability to accurately position and orient instruments relative to task objects and targets in three-dimensional space.
+Look for:
+Overshooting or undershooting the intended target.
+Approaching the target in an inappropriate spatial plane.
+Repeated adjustments in instrument position, depth, or orientation before grasping.
+Premature jaw closure before reaching the intended grasp location.
+Unintended contact with surrounding objects or surfaces.
+Accurate initial approaches with minimal corrective movements.
+Appropriate instrument orientation relative to the geometry of the target.
+Rapid and effective correction of spatial errors.
+Continuous reaching movements versus fragmented, axis-by-axis positioning.
+B. Bimanual dexterity and coordination
+Evaluate how effectively the operator uses both instruments to accomplish complementary manipulation objectives.
+Look for:
+Predominant reliance on one instrument when both could contribute.
+Unnecessary inactivity of one instrument.
+Sequential instrument movements when concurrent movements would be beneficial.
+Poor synchronization during object handovers or suture manipulation.
+Instruments interfering with or obstructing each other.
+Complementary allocation of manipulation roles, such as grasping, stabilizing, transporting, or maintaining tension.
+Anticipatory positioning of one instrument while the other completes its current action.
+Coordinated grasping and release during handovers.
+Effective transitions between instrument roles.
+Coordinated traction and countertraction during knot tying.
+Distinguish purposeful stabilization or inactivity from inefficient underutilization of an instrument.
+C. Instrument handling and manipulation dexterity
+Evaluate the operator’s ability to manipulate instruments and task objects with precision, fluidity, and appropriate articulation.
+Look for:
+Tentative or repeated grasp attempts.
+Unsuccessful jaw closures.
+Frequent loss of grasp or unintended object release.
+Awkward instrument orientations or wrist configurations.
+Unnecessary regrasping or repositioning.
+Grasp locations that complicate subsequent manipulation.
+Excessive or insufficient instrument articulation.
+Deliberate selection of grasp locations and orientations.
+Stable object manipulation following grasp acquisition.
+Fluid transitions between translation, rotation, articulation, and grasping.
+Strategic regrasping that facilitates subsequent task actions.
+Appropriate timing of jaw opening and closure.
+Consider whether the selected grasp configuration facilitates both the immediate action and subsequent manipulation requirements.
+D. Time, motion, and efficiency
+Evaluate the economy, organization, and effectiveness of instrument movements.
+Look for:
+Circuitous or unnecessarily long instrument trajectories.
+Excessive vertical clearance during object transport.
+Large excursions that do not contribute to task progression.
+Repeated back-and-forth movements.
+Redundant instrument repositioning.
+Frequent changes in movement direction without apparent progress.
+Hesitation before or during manipulation.
+Repeated unsuccessful attempts using the same movement strategy.
+Direct, purposeful instrument trajectories.
+Compact manipulation movements.
+Continuous progression between task actions.
+Appropriate overlap of complementary instrument movements.
+Deliberate movements that balance speed, precision, and safety.
+Do not equate movement speed with proficiency. Slow, controlled movements may be appropriate during precision-demanding actions.
+E. Force sensitivity and respect for tissue or task materials
+Evaluate observable evidence of appropriate contact, tension regulation, and interaction with task materials.
+Look for:
+Abrupt or uncontrolled contact with objects or surfaces.
+Excessive visible deformation of task materials.
+Unintended displacement of objects or surrounding structures.
+Dragging objects against environmental constraints.
+Excessive compression during grasping.
+Abrupt pulling or jerking of sutures.
+Excessive or poorly regulated suture slack.
+Suture breakage or visible tissue damage.
+Controlled approaches during contact.
+Gentle object placement and release.
+Appropriate regulation of visible suture tension.
+Gradual and controlled knot tightening.
+Adaptation of instrument movement in response to physical constraints.
+Do not claim to measure applied force from video alone. Describe visible consequences of instrument–environment interactions and distinguish these observations from inferred force regulation.
+F. Flow of operation and anticipatory planning
+Evaluate how effectively the operator organizes task actions and prepares for subsequent manipulation requirements.
+Look for:
+Frequent pauses between task phases.
+Apparent indecision regarding the next action.
+Instrument movements that are subsequently reversed or abandoned.
+Grasp selections that necessitate avoidable corrective actions.
+Failure to prepare the receiving instrument before a handover.
+Repeated changes in manipulation strategy without progress.
+Smooth transitions between successive task phases.
+Anticipatory instrument positioning.
+Grasp and release strategies that facilitate subsequent actions.
+Preparation of the workspace for upcoming manipulation.
+Consistent and organized progression through the task.
+Efficient sequencing of manipulation primitives.
+Distinguish observable anticipatory behavior from assumptions about the operator’s internal intentions or cognitive state.
+G. Robotic control and workspace management
+Evaluate how effectively the operator manages robotic instruments, their configurations, and the available visual workspace.
+Look for:
+Instrument–instrument collisions.
+Unintended instrument–environment collisions.
+Instrument configurations that restrict subsequent movement.
+Excessive instrument crossing or interference.
+Instruments obstructing the target or relevant task objects.
+Loss of instrument tips or task objects from the visible workspace.
+Repeated repositioning due to unfavorable instrument configurations.
+Maintenance of favorable instrument orientations.
+Appropriate separation between instruments.
+Preservation of visibility during manipulation.
+Effective use of the available workspace.
+Camera repositioning or clutching when observable and relevant.
+Do not infer master-side hand configurations, clutching events, or robot joint-limit violations unless sufficient evidence is available.
+H. Error recognition, correction, and adaptation
+Evaluate how the operator responds to unsuccessful manipulation attempts and unexpected changes in task state.
+Look for:
+Failure to respond to an observable manipulation error.
+Repeated execution of the same unsuccessful action.
+Escalation of a minor error into a larger manipulation failure.
+Unnecessary corrective movements.
+Loss of task progression following an error.
+Prompt initiation of corrective movements.
+Appropriate changes in grasp location, approach direction, or instrument orientation.
+Effective recovery from object drops, missed grasps, or suture slippage.
+Preservation of task progress during error correction.
+Adaptation of manipulation strategy following an unsuccessful attempt.
+If no error or unexpected event occurs, mark error recovery as not evaluable.
+2. Task-specific behaviors
+Peg transfer
+Identify the relevant task phase when possible:
+Approach and grasp acquisition.
+Object lifting and clearance.
+Object transport.
+Bimanual handover.
+Approach to the destination peg.
+Object placement and release.
+Transition to the next transfer.
+Pay particular attention to:
+Accuracy of the initial approach to the object.
+Selection of grasp location and orientation.
+Number and nature of grasp attempts.
+Stability of the object during lifting and transport.
+Appropriate clearance from pegs and surrounding structures.
+Anticipatory positioning of the receiving instrument.
+Temporal coordination between receiving grasp and delivering release.
+Unnecessary waiting during handovers.
+Object rotation or reorientation during transport.
+Alignment of the object with the destination peg.
+Repeated placement attempts or corrective movements.
+Unintended object drops or peg displacement.
+Controlled placement and release.
+Preparation for the next transfer.
+Consistency across successive transfers and movement directions.
+Knot tying
+Identify the relevant task phase when possible:
+Suture acquisition and positioning.
+Loop formation or wrapping.
+Acquisition of the opposing suture end.
+Passage of the suture end through the loop.
+Knot formation and seating.
+Knot tightening.
+Preparation for the subsequent throw.
+Pay particular attention to:
+Strategic selection of suture grasp locations.
+Appropriate management of suture length and slack.
+Stability of suture grasping.
+Complementary instrument roles during loop formation.
+Maintenance of loop geometry and accessibility.
+Accurate positioning of instruments relative to the loop.
+Unnecessary winding or wrapping movements.
+Repeated or unsuccessful attempts to acquire the suture end.
+Unintended suture entanglement.
+Coordination of traction and countertraction.
+Maintenance of tension during instrument repositioning.
+Controlled knot seating and tightening.
+Visible tissue or task material deformation.
+Suture slippage, breakage, or unintended release.
+Recognition and correction of malformed loops.
+Anticipatory preparation for subsequent throws.
+Consistency of manipulation across successive throws.
+Do not infer knot security or structural correctness when the relevant knot configuration cannot be adequately observed.
+3. Evaluation principles
+Follow these principles throughout the assessment:
+Ground every behavioral observation in visible evidence from the video.
+Distinguish direct observations from interpretations of surgical proficiency.
+Consider the task phase and manipulation objective when interpreting behavior.
+Identify both positive and negative behaviors.
+Distinguish purposeful corrective actions from unnecessary movements.
+Distinguish isolated errors from recurring behavioral patterns.
+Avoid penalizing necessary regrasping, stabilization, pauses, or sequential movements.
+Do not assume that successful task completion implies proficient execution.
+Do not assume that rapid movement implies efficient or safe manipulation.
+Do not infer operator experience, confidence, attention, or intention without sufficient observable evidence.
+Do not infer gaze behavior unless gaze information is explicitly provided.
+Do not penalize behaviors or task phases that are outside the temporal or spatial coverage of the clip.
+Explicitly acknowledge uncertainty caused by occlusion, camera perspective, video resolution, or insufficient temporal context.
+4. Required output
+Task and phase identification
+Identify the task, the observed task phases, and the manipulation objectives that can reasonably be inferred from the clip.
+Behavioral observations
+For each salient behavior, report:
+Timestamp or interval: When the behavior occurs.
+Task phase: The manipulation phase during which it occurs.
+Observation: A factual description of the visible instrument or object behavior.
+Skill dimension: The relevant behavioral dimension.
+Interpretation: How the behavior may reflect or affect technical proficiency.
+Valence: Proficient, less proficient, neutral, or ambiguous.
+Confidence: High, medium, or low.
+Prioritize specific, temporally localized observations over generic descriptions.
+Global skill assessment
+Where sufficient evidence exists, provide a provisional score from 1 to 5 for each behavioral dimension:
+1: Consistently deficient behavior, frequent errors, or substantial manipulation difficulties.
+2: Below intermediate proficiency, with recurring inefficiencies or errors.
+3: Generally competent behavior with occasional errors, corrections, or inefficiencies.
+4: Proficient behavior with minor inconsistencies.
+5: Consistently precise, coordinated, economical, and controlled manipulation.
+N/E: Not evaluable from the available video.
+Provide a concise justification for each score using the observed behavioral evidence.
+Summary
+Conclude with:
+The most salient proficient behaviors.
+The most salient opportunities for improvement.
+Recurring behavioral patterns, if observable.
+Specific, actionable coaching recommendations grounded in the observed behaviors.
+Limitations of the assessment.
+Do not invent behavioral observations to populate every assessment dimension. If the available evidence is insufficient, explicitly state that the dimension cannot be evaluated.
+
+V2 CORE OUTPUT EXTENSION
+Keep every original top-level field and its meaning: status, scores (accuracy, economy, stability, completion_quality), evidence, summary, feedback, limitations.
+The original 1-3 concise evidence entries and all original word limits remain mandatory.
+Additional detail is descriptive; do not replace this four-score JSON with the appended observer text's eight-dimension scoring system.
+
+
+V2 OUTPUT COMPATIBILITY CONTRACT (mandatory)
+Return the original V1 table-assessment JSON with the original fields: status, metric_assessments (exactly the original seven evaluable criteria), evidence (1-3 concise entries), summary, feedback, limitations.
+Keep every original reason/evidence/summary word limit and timestamp requirement. Five original scope exclusions remain N/E and are filled by the application, exactly as V1.
+To preserve the original skill_prompt.txt requirements as well, add base_skill_assessment containing its COMPLETE original JSON object: status, scores {accuracy,economy,stability,completion_quality}, evidence (1-3 entries), summary, feedback, limitations.
+This namespace preserves the original four-score contract without changing the V1 table score fields. Both statuses must agree; non-scorable statuses require all scores null.
+Add task_identification: {"task":"visible task","observed_stage":"observed phase","objective":"visible manipulation objective"}.
+Add behavioral_observations: 1-3 salient entries when visible, or [] if no behavior can be assessed. Each entry has start_seconds, end_seconds (CLIP-LOCAL, within target), task_phase, observation (<=24 words), skill_dimension (one of A,B,C,D,E,F,G,H), interpretation (<=20 words), valence (proficient/less_proficient/neutral/ambiguous), confidence (high/medium/low), evidence_ids (0-based references to original evidence entries).
+Do not invent observations to fill every dimension. These are descriptive lenses; original numeric criteria remain unchanged.
+Add detailed_summary with concise text for proficient_behaviors, opportunities_for_improvement, recurring_patterns, coaching_recommendations, limitations (each <=25 words).
+The original summary/feedback/limitations remain strings of <=25 words. Additional fields supplement them; they do not replace them.
+MANDATORY SELF-CHECK: each non-null table score MUST have a nonempty evidence_ids list that actually supports the score. Use score=null, a specific N/E reason, and evidence_ids=[] when evidence or coordination opportunity is absent. Never assign 3 as a placeholder for an unobserved skill.
+If bimanual coordination has no meaningful opportunity, bimanual_dexterity MUST be {"score":null,"reason":"No meaningful coordination opportunity is visible.","evidence_ids":[]}.
+Return valid JSON only. Use actual category values, never literal strings containing alternatives separated by '|'.
