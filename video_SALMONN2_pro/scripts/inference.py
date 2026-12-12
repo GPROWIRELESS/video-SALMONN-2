@@ -139,6 +139,7 @@ def prepare_inputs(
     prompt: str,
     use_audio: bool,
     device: torch.device,
+    tag_source_frames: bool = False,
 ) -> dict[str, torch.Tensor]:
     sample = {
         "video": video,
@@ -147,6 +148,7 @@ def prepare_inputs(
             {
                 "from": "human",
                 "value": f"<video>\n{prompt}",
+                "tag_source_frames": tag_source_frames,
             },
             {
                 "from": "gpt",

@@ -204,6 +204,11 @@ def generate_id_target(
                         for idx in range(grid_thw_video[video_idx][0]):
                             curr_time = curr_timestamp[idx]
                             replacement += f"<{curr_time:.1f} seconds>"
+                            if conv.get("tag_source_frames"):
+                                indices = frame_idx[video_idx]
+                                start = idx * merge_size
+                                ids = [indices[min(start + j, len(indices) - 1)] + 1 for j in range(merge_size)]
+                                replacement += " frames " + ",".join(map(str, ids)) + " "
                             replacement += "<|vision_start|>"
                             replacement += "<|video_pad|>" * frame_seq_length[video_idx]
                             replacement += "<|vision_end|>"

@@ -2,9 +2,21 @@
 
 All task code and the prompt live in this directory. The Python environment is
 `../.venv` at the repository root. The script uses the local SALMONN Pro model
-and native preprocessing, sends the whole video in one generation request, and
-saves the model's plain-text response in a JSON `answer` string. It does not
-load labels, evaluate predictions, or rewrite predicted maneuver blocks.
+and saves the timeline in a JSON `answer` string. Videos up to and including
+90 seconds use one generation request. Longer videos are processed in
+consecutive 60-second clips, including the final partial clip. The model
+loads once and processes one clip at a time. Splitting happens during frame
+sampling and requires no intermediate MP4 files.
+
+For a split run, `clip-001/`, `clip-002/`, and so on contain the exact prompts
+and raw predictions in clip-local coordinates. The top-level `raw_response.txt`
+and output JSON contain the combined timeline. The default prompt's maneuver
+and action times are converted to original-video seconds and maneuvers are
+renumbered across clips. The frame-number prompt's left/right intervals are
+combined using 1-based original-video frames. Free-form answers are grouped
+under each clip's source time range. Times mentioned in prose stay as generated.
+An action crossing a cut can appear as two partial predictions. Clip ranges
+and token counts are in `config.json`.
 
 Defaults:
 
@@ -15,9 +27,8 @@ Defaults:
 - Generation: greedy decoding, up to 8,192 new tokens, SDPA attention
 - Audio: disabled for this visual task
 
-The latest saved JSON and timeline video were regenerated at **30 FPS** with
-**160 x 128** model input (2,929 sampled frames). To repeat that run
-and overwrite the JSON at the default path:
+The previous whole-video run used **30 FPS** with **160 x 128** model input.
+To use those sampling settings and overwrite the JSON at the default path:
 
 ```bash
 CUDA_VISIBLE_DEVICES=0,1 bash test/run_salmonn32b.sh \
@@ -26,10 +37,29 @@ CUDA_VISIBLE_DEVICES=0,1 bash test/run_salmonn32b.sh \
 
 `--run-dir` can select a separate directory for settings, prompt, and logs.
 
+For repeated tests on the same GPU allocation, add `--interactive` to the
+first invocation. For example, from the repository root:
+
+```bash
+bash test/run_salmonn32b.sh --interactive --fps 10 \
+  --run-dir output/trial1 --output output/trial1/answer.json
+```
+
+After the first prediction, enter options at the `timeline>` prompt:
+
+```text
+--fps 4 --run-dir output/trial2
+```
+
+Each line starts from the launch settings. A new run directory defaults to
+writing `answer.json` there. You can change the input video, prompt file,
+sampling and generation options for each test. Prompt files are reread each
+time. The checkpoint and its loading options stay fixed in GPU memory for the
+session. Type `exit` or press Ctrl-D to release it.
+
 For longer inputs, `--mlp-chunk-tokens 4096` reduces temporary memory in the
 text model's feed-forward layers. Each layer processes its token-independent
-MLP in batches while attention retains the complete video context. This does
-not split the video into clips or change the selected frames or resolution.
+MLP in batches while attention retains the context of the current clip.
 The option defaults to 0 (disabled); the run configuration records its value.
 
 From the repository root:
