@@ -1,4 +1,4 @@
-"""Search joint Pro-8B training settings sequentially on the manifest validation split."""
+"""Search joint Pro training settings sequentially on the manifest validation split."""
 import argparse
 import fcntl
 import hashlib
@@ -27,6 +27,7 @@ def search(args, plan):
     plan_file = directory / 'search.json'
     if plan_file.exists():
         previous = read_json(plan_file)
+        previous.setdefault('model', '8B')
         for trial in previous['trials']:
             trial.setdefault('fps', 4.0)  # Older search plans used the trainer's 4 FPS default.
             trial.setdefault('window_seconds', DEFAULT_WINDOW_SECONDS)
@@ -41,7 +42,7 @@ def search(args, plan):
         run = directory / f'trial-{index:03d}'
         print(f"Trial {index}/{len(plan['trials'])}: {trial}", flush=True)
         if not (run / 'final.json').is_file():
-            cmd = [sys.executable, '-u', str(HERE / 'train.py'), '--joint-timing', '--model', '8B',
+            cmd = [sys.executable, '-u', str(HERE / 'train.py'), '--joint-timing', '--model', plan['model'],
                    '--manifest', plan['manifest'], '--out', str(run), '--epochs', str(args.epochs)]
             for name, value in trial.items():
                 cmd.extend(['--' + name.replace('_', '-'), str(value)])
@@ -50,7 +51,7 @@ def search(args, plan):
             subprocess.run(cmd, check=True)
         checkpoint = Path(read_json(run / 'best.json')['checkpoint'])
         metrics = read_json(checkpoint / 'validation' / 'metrics.json')
-        row = dict(trial=index, **trial, checkpoint=str(checkpoint), stage_f1=metrics['stage']['f1'],
+        row = dict(trial=index, model=plan['model'], **trial, checkpoint=str(checkpoint), stage_f1=metrics['stage']['f1'],
                    event_f1=metrics['event_micro']['f1'], invalid_recordings=metrics['invalid_recordings'],
                    median_start_error_seconds=metrics['median_start_error_seconds'],
                    median_end_error_seconds=metrics['median_end_error_seconds'])
@@ -73,6 +74,8 @@ def search(args, plan):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--model', choices=('8B', '32B'), default='8B',
+                        help='Local Pro checkpoint to start each trial from (default %(default)s)')
     parser.add_argument('--manifest', type=Path, default=OUTPUT/'manifest.json')
     parser.add_argument('--out', type=Path, default=OUTPUT/'joint_search')
     parser.add_argument('--test-video', type=Path, default=ROOT.parent/'test'/'test.mp4')
@@ -94,9 +97,10 @@ def main():
         parser.error('The search needs both training and validation recordings in the manifest')
     keys = ('lr', 'grad_clip', 'timing_lr', 'timing_weight', 'fps', 'window_seconds')
     trials = [dict(zip(keys, combo)) for combo in product(*(dict.fromkeys(getattr(args, k)) for k in keys))]
-    plan = dict(manifest=str(args.manifest.resolve()), manifest_sha256=hashlib.sha256(args.manifest.read_bytes()).hexdigest(),
+    plan = dict(model=args.model, manifest=str(args.manifest.resolve()),
+                manifest_sha256=hashlib.sha256(args.manifest.read_bytes()).hexdigest(),
                 epochs=args.epochs, test_video=str(args.test_video.resolve()), trials=trials)
-    print(f'{len(trials)} trials x {args.epochs} epochs. Output: {args.out}', flush=True)
+    print(f'Pro-{args.model}: {len(trials)} trials x {args.epochs} epochs. Output: {args.out}', flush=True)
     if args.dry_run:
         for i, trial in enumerate(trials, start=1):
             print(f'{i}: {trial}')

@@ -49,7 +49,7 @@ Pass `--fps 10` to run every trial at 10 FPS, or `--fps 4 10` to compare both ra
 bash SFT/run.sh joint_search --fps 10 --out output/whole_video_sft/joint_search_10fps
 ```
 
-The default grid runs four sequential 10-epoch trials. It combines LoRA learning rates 2e-5 and 5e-5 with gradient norm limits 1.0 and 0.5. Each trial starts from Pro-8B with the same seed and training split. The timing head learning rate defaults to 0.001 and the timing loss weight to 1.0. Use `--dry-run` to preview the grid. Each axis accepts one or more values, for example `--lr 2e-5 --grad-clip 1 0.5 --timing-weight 0.5 1 --out output/timing_weight_search`.
+The default grid runs four sequential 10-epoch trials. It combines LoRA learning rates 2e-5 and 5e-5 with gradient norm limits 1.0 and 0.5. Each trial starts from Pro-8B with the same seed and training split. Pass `--model 32B` to start each trial from Pro-32B. The timing head learning rate defaults to 0.001 and the timing loss weight to 1.0. Use `--dry-run` to preview the grid. Each axis accepts one or more values, for example `--lr 2e-5 --grad-clip 1 0.5 --timing-weight 0.5 1 --out output/timing_weight_search`.
 
 Use `--window-seconds 4 6 8 10` to sweep four window lengths. Supply a single value for each other axis to vary only window length.
 
