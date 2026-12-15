@@ -4,7 +4,7 @@ from collections import Counter
 from pathlib import Path
 from statistics import median
 
-from timeline import EVENTS, OUTPUT, STAGES, TRACKS, read_json, write_json
+from timeline import EVENTS, OUTPUT, STAGES, TRACKS, UNKNOWN, load_manifest, write_json
 
 
 def iou(a, b):
@@ -40,24 +40,24 @@ def counts(reference, prediction, fps):
     stats = Counter()
     start_errors, end_errors = [], []
     for hand in TRACKS:
-        for stage in (*STAGES, 'unknown'):
+        for stage in STAGES:
             truth = [r for r in reference[hand] if r['stage'] == stage]
             pred = [r for r in prediction[hand] if r['stage'] == stage]
             matches = match_intervals(truth, pred)
-            if stage not in ('none', 'unknown'):
+            if stage != UNKNOWN:
                 stats['stage', 'truth'] += len(truth)
                 stats['stage', 'pred'] += len(pred)
                 stats['stage', 'tp'] += len(matches)
             for key, records in [('truth', truth), ('pred', pred)]:
                 for row in records:
-                    stats.update((event,key) for event in row['events'] if event not in ('none', 'unknown'))
+                    stats.update((event,key) for event in row['events'] if event != UNKNOWN)
             for ref, guess in matches:
-                if stage not in ('none', 'unknown'):
+                if stage != UNKNOWN:
                     a, b = ref['frame_number']
                     x, y = guess['frame_number']
                     start_errors.append(abs(x-a)/fps)
                     end_errors.append(abs(y-b)/fps)
-                for event in set(ref['events']).intersection(guess['events']) - {'none', 'unknown'}:
+                for event in set(ref['events']).intersection(guess['events']) - {UNKNOWN}:
                     stats[event, 'tp'] += 1
     return stats, start_errors, end_errors
 
@@ -75,7 +75,7 @@ def scores(tp, pred, truth):
 def summarize(stats, starts, ends):
     def measure(label):
         return scores(stats[label,'tp'], stats[label,'pred'], stats[label,'truth'])
-    events = {e: measure(e) for e in EVENTS if e != 'none'}
+    events = {e: measure(e) for e in EVENTS if e != UNKNOWN}
     return dict(stage=measure('stage'), events=events,
                 event_micro=scores(*(sum(m[k] for m in events.values()) for k in ('tp','predicted','support'))),
                 median_start_error_seconds=median(starts) if starts else None,
@@ -113,9 +113,8 @@ if __name__ == '__main__':
     if args.out.exists():
         parser.error(f'Choose a new result directory: {args.out}')
     torch.set_num_threads(4)
-    manifest = read_json(args.manifest)
-    data = inference_data(args.adapter, args.model, args.fps, args.resolution,
-                          include_unknown=manifest.get('include_unknown', False))
+    manifest = load_manifest(args.manifest)
+    data = inference_data(args.adapter, args.model, args.fps, args.resolution)
     model = load_model(data.model, args.adapter)
     records = [r for r in manifest['recordings'] if r['split'] == args.split]
     if not records:

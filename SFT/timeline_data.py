@@ -21,9 +21,12 @@ def resolve_model(model):
 
 
 class VideoInput:
-    def __init__(self, model, fps=4.0, resolution=(256, 192), prompt=None, include_unknown=False):
+    def __init__(self, model, fps=4.0, resolution=(256, 192), prompt=None):
         if not math.isfinite(fps) or fps <= 0:
             raise ValueError('Sampling FPS must be positive')
+        self.prompt = (HERE / 'timeline_prompt.txt').read_text() if prompt is None else prompt
+        if '"none"' in self.prompt or "'none'" in self.prompt:
+            raise ValueError("Timeline prompt uses the legacy 'none' label; use 'unknown'")
         self.model = resolve_model(model)
         self.tokenizer = AutoTokenizer.from_pretrained(self.model, use_fast=False)
         self.processor = AutoVideoProcessor.from_pretrained(self.model)
@@ -33,15 +36,10 @@ class VideoInput:
             raise ValueError(f'Width and height must be positive multiples of {factor}')
         self.resolution = list(resolution)
         self.fps = fps
-        self.include_unknown = include_unknown
-        prompt_file = 'timeline_prompt_unknown.txt' if include_unknown else 'timeline_prompt.txt'
-        self.prompt = (HERE / prompt_file).read_text() if prompt is None else prompt
 
     def settings(self):
-        settings = dict(model=self.model, fps=self.fps, resolution=self.resolution, prompt=self.prompt)
-        if self.include_unknown:
-            settings['include_unknown'] = True
-        return settings
+        return dict(model=self.model, fps=self.fps, resolution=self.resolution, prompt=self.prompt,
+                    include_unknown=True)
 
     def open_video(self, video):
         width, height = self.resolution
@@ -93,10 +91,10 @@ class VideoInput:
         answer = []
         if target is not None:
             validate(target, frames)
-            # Keep the prompt's sparse timeline and the decoder's field order.
+            # Keep the decoder's field order.
             target = {
                 hand: [{key: row[key] for key in ('frame_number', 'stage', 'events')}
-                       for row in target[hand] if row['stage'] != 'none' or row['events'] != ['none']]
+                       for row in target[hand]]
                 for hand in TRACKS
             }
             compact = json.dumps(target, ensure_ascii=False, separators=(',', ':'))

@@ -10,7 +10,7 @@ import sys
 from tempfile import TemporaryDirectory
 
 from evaluate import validation_rank
-from timeline import HERE, OUTPUT, ROOT, read_json, write_json
+from timeline import HERE, OUTPUT, ROOT, load_manifest, read_json, write_json
 
 DEFAULT_WINDOW_SECONDS = 2.0
 
@@ -92,7 +92,7 @@ def main():
     args = parser.parse_args()
     if args.epochs < 1 or not args.test_video.is_file():
         parser.error('Provide a positive epoch count and an existing --test-video')
-    rows = read_json(args.manifest)['recordings']
+    rows = load_manifest(args.manifest)['recordings']
     if not all(any(r['split'] == split for r in rows) for split in ('train', 'val')):
         parser.error('The search needs both training and validation recordings in the manifest')
     keys = ('lr', 'grad_clip', 'timing_lr', 'timing_weight', 'fps', 'window_seconds')

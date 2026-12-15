@@ -1,6 +1,6 @@
 """Greedy token constraints for the compact JSON used in full-video SFT."""
 
-from timeline import EVENTS, STAGES
+from timeline import EVENTS, STAGES, UNKNOWN
 
 
 ROW = '{"frame_number":['
@@ -10,12 +10,9 @@ RIGHT = '],"right":['
 class TimelineDecoder:
     """One stateful decoder per video. Requires single-sequence greedy generation."""
 
-    def __init__(self, tokenizer, frames, include_unknown=False):
+    def __init__(self, tokenizer, frames):
         self.tokenizer = tokenizer
         self.frames = frames
-        self.no_event = 'unknown' if include_unknown else 'none'
-        self.stages = tuple(self.no_event if s == 'none' else s for s in STAGES)
-        self.events = tuple(self.no_event if e == 'none' else e for e in EVENTS)
         self.tokens = {}
         self.digits = {}
         for n in range(10):
@@ -74,10 +71,8 @@ class TimelineDecoder:
             minimum = first + 1 if previous == (first, first) else first
             last = yield from self.number(minimum, '],"stage')
             previous = (first, last)
-            stage = yield from self.choice({'":"' + s + '","events': s for s in self.stages})
-            remaining = set(self.events)
-            if stage == 'none':
-                remaining.remove('none')  # Idle gaps have no row in the timeline.
+            yield from self.choice({'":"' + s + '","events': s for s in STAGES})
+            remaining = set(EVENTS)
             event = yield from self.choice({'":["' + e: e for e in remaining})
             while True:
                 # Close the current event and row, then continue, switch hands or finish.
@@ -90,8 +85,8 @@ class TimelineDecoder:
                     options[close + RIGHT + ']}'] = ('done', None)
                 else:
                     options[close + ']}'] = ('done', None)
-                remaining.difference_update((event, self.no_event))
-                if event != self.no_event:
+                remaining.difference_update((event, UNKNOWN))
+                if event != UNKNOWN:
                     options.update({'","' + e: ('event', e) for e in remaining})
                 action, value = yield from self.choice(options)
                 if action != 'event':
@@ -113,12 +108,12 @@ class WindowEventDecoder(TimelineDecoder):
     """Complete the events field of a row whose hand, frame range and stage are known."""
 
     def timeline(self):
-        remaining = set(self.events)
+        remaining = set(EVENTS)
         event = yield from self.choice({'":["' + e: e for e in remaining})
         while True:
-            remaining.difference_update((event, self.no_event))
+            remaining.difference_update((event, UNKNOWN))
             options = {'"]': None}
-            if event != self.no_event:
+            if event != UNKNOWN:
                 options.update({'","' + e: e for e in remaining})
             event = yield from self.choice(options)
             if event is None:

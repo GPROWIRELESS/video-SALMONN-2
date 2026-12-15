@@ -14,15 +14,14 @@ from joint_timing import BoundaryHead, predict_joint
 from window_prediction import IncompleteEventList, WINDOW_SECONDS, predict_windows
 
 
-def inference_data(adapter, base, fps, resolution, *, include_unknown=False):
+def inference_data(adapter, base, fps, resolution):
     if adapter:
         config = read_json(Path(adapter)/'input_config.json')
-        config = {k: v for k, v in config.items() if k not in ('joint_timing', 'window_seconds')}
+        config = {k: v for k, v in config.items() if k not in ('joint_timing', 'window_seconds', 'include_unknown')}
         if base is not None or fps is not None or resolution is not None:
             raise ValueError('Adapter already specifies the base, prompt and sampling settings')
         return VideoInput(**config)
-    return VideoInput(base or '8B', 4.0 if fps is None else fps, resolution or [256, 192],
-                      include_unknown=include_unknown)
+    return VideoInput(base or '8B', 4.0 if fps is None else fps, resolution or [256, 192])
 
 
 @torch.inference_mode()
@@ -37,7 +36,7 @@ def decode_video(model, data, video, max_tokens):
 @torch.inference_mode()
 def decode_inputs(model, data, inputs, stats, max_tokens):
     length = inputs['input_ids'].shape[-1]
-    decoder = TimelineDecoder(data.tokenizer, stats['frames'], data.include_unknown)
+    decoder = TimelineDecoder(data.tokenizer, stats['frames'])
     result = model.generate(**gpu_inputs(inputs, model), max_new_tokens=max_tokens,
                             do_sample=False, use_cache=True, logits_to_keep=1,
                             temperature=None, top_p=None, top_k=None,

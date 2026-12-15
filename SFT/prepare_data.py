@@ -5,12 +5,13 @@ import csv
 from pathlib import Path
 import random
 
-from timeline import OUTPUT, ROOT, TRACKS, read_json, validate, write_json
+from timeline import OUTPUT, ROOT, TRACKS, UNKNOWN, read_json, validate, write_json
 
 
 def complete_unknown_tracks(record):
-    """Normalize old labels and fill gaps only when the frame CSV confirms them."""
+    """Fill gaps when the adjacent frame CSV confirms the unknown labels."""
     gaps = {}
+    tracks = {}
     for hand in TRACKS:
         track = []
         gaps[hand] = bytearray(record['frames'])
@@ -19,14 +20,13 @@ def complete_unknown_tracks(record):
             start, end = row['frame_number']
             if next_frame < start:
                 gaps[hand][next_frame-1:start-1] = bytes([1]) * (start-next_frame)
-                track.append(dict(frame_number=[next_frame, start-1], stage='unknown', events=['unknown']))
-            track.append(dict(row, stage='unknown' if row['stage'] == 'none' else row['stage'],
-                              events=['unknown'] if row['events'] == ['none'] else row['events']))
+                track.append(dict(frame_number=[next_frame, start-1], stage=UNKNOWN, events=[UNKNOWN]))
+            track.append(row)
             next_frame = end + 1
         if next_frame <= record['frames']:
             gaps[hand][next_frame-1:] = bytes([1]) * (record['frames']-next_frame+1)
-            track.append(dict(frame_number=[next_frame, record['frames']], stage='unknown', events=['unknown']))
-        record['target'][hand] = track
+            track.append(dict(frame_number=[next_frame, record['frames']], stage=UNKNOWN, events=[UNKNOWN]))
+        tracks[hand] = track
     if not any(any(mask) for mask in gaps.values()):
         return
     csv_path = Path(record['video']).with_name('stage.csv')
@@ -36,10 +36,14 @@ def complete_unknown_tracks(record):
             if frame > record['frames'] or int(labels['Frame_Number']) != frame:
                 raise ValueError(f'{csv_path}: expected contiguous source frame {frame}')
             for hand, suffix in [('left', 'l'), ('right', 'r')]:
-                if gaps[hand][frame-1] and (labels['stage_'+suffix], labels['event_'+suffix]) != ('none', 'none'):
+                for column in ('stage_'+suffix, 'event_'+suffix):
+                    if labels[column] == 'none':
+                        raise ValueError(f"{csv_path}: {column} is 'none' at frame {frame}; use {UNKNOWN!r}")
+                if gaps[hand][frame-1] and (labels['stage_'+suffix], labels['event_'+suffix]) != (UNKNOWN, UNKNOWN):
                     raise ValueError(f'{csv_path}: cannot fill {hand} gap at frame {frame}')
         if frame != record['frames']:
             raise ValueError(f'{csv_path}: expected {record["frames"]} frames, read {frame}')
+    record['target'] = tracks
 
 
 def prepare(source, seed, group_map=None, all_train=False):
@@ -52,19 +56,21 @@ def prepare(source, seed, group_map=None, all_train=False):
         fps = float(reader.get_avg_fps())
         del reader
         target = read_json(annotation)
-        shared = validate(target, count)
         name = annotation.parent.name
-        records.append(dict(id=name, group=group_map[name] if group_map is not None else name,
-                            video=str(video.resolve()), target=target, frames=count, source_fps=fps,
-                            shared_endpoints=shared))
+        record = dict(id=name, group=group_map[name] if group_map is not None else name,
+                      video=str(video.resolve()), target=target, frames=count, source_fps=fps)
+        try:
+            record['shared_endpoints'] = validate(target, count)
+        except ValueError as exc:
+            raise ValueError(f'{annotation}: {exc}') from exc
+        records.append(record)
     groups = sorted({r['group'] for r in records})
     if not records:
         raise ValueError(f'No labeled recordings in {source}')
     if len(groups) < 3 and not all_train:
         raise ValueError('At least three labeled recording groups required for train/val/test')
-    include_unknown = any(row['stage'] == 'unknown' or 'unknown' in row['events']
-                          for r in records for track in r['target'].values() for row in track)
-    if include_unknown:
+    if any(row['stage'] == UNKNOWN or UNKNOWN in row['events']
+           for record in records for track in record['target'].values() for row in track):
         for record in records:
             complete_unknown_tracks(record)
             record['shared_endpoints'] = validate(record['target'], record['frames'])
@@ -74,7 +80,7 @@ def prepare(source, seed, group_map=None, all_train=False):
     for r in records:
         for hand in TRACKS:
             for row in r['target'][hand]:
-                labels[r['group']].update(set(row['events']) - {'none', 'unknown'})
+                labels[r['group']].update(set(row['events']) - {UNKNOWN})
     available = Counter(e for events in labels.values() for e in events)
     holdout = 0 if all_train else max(1, round(len(groups) * 0.125))
     held = []
@@ -94,12 +100,12 @@ def prepare(source, seed, group_map=None, all_train=False):
                               stages=Counter(row['stage'] for row in rows),
                               events=Counter(e for row in rows for e in row['events']))
     return dict(seed=seed, grouping='provided' if group_map is not None else 'recording',
-                summary=summary, recordings=records, include_unknown=include_unknown)
+                summary=summary, recordings=records, include_unknown=True)
 
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--source', type=Path, default=ROOT / 'VLM_dataset')
+    parser.add_argument('--source', type=Path, default=ROOT / 'Error_dataset')
     parser.add_argument('--group-map', type=Path, help='JSON mapping every recording ID to a group ID')
     parser.add_argument('--seed', type=int, default=2025)
     parser.add_argument('--all-train', action='store_true', help='Assign every recording to training')

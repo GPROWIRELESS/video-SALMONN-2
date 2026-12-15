@@ -7,7 +7,7 @@ snapshot="$cache/snapshots/$(cat "$cache/refs/main")"
 destination=output/pred8b_all
 mkdir -p "$destination"
 shopt -s nullglob
-records=(VLM_dataset/recording_*)
+records=(Error_dataset/recording_*)
 (( ${#records[@]} )) || { echo "No recordings found" >&2; exit 1; }
 failed=0
 for record in "${records[@]}"; do

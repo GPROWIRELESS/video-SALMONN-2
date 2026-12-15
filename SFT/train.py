@@ -16,7 +16,7 @@ import torch
 from evaluate import evaluate, validation_rank
 from joint_timing import HEAD_FILE, PROMPT, WINDOW_SECONDS, train_record
 from model_runtime import load_model, train_step
-from timeline import OUTPUT, ROOT, read_json, write_json
+from timeline import OUTPUT, ROOT, load_manifest, read_json, write_json
 from timeline_data import VideoInput
 
 
@@ -92,9 +92,8 @@ def main():
 def train(args, logger):
     torch.set_num_threads(4)
     torch.manual_seed(args.seed)
-    manifest = read_json(args.manifest)
-    data = VideoInput(args.model, args.fps, args.resolution, prompt=PROMPT if args.joint_timing else None,
-                      include_unknown=manifest.get('include_unknown', False))
+    manifest = load_manifest(args.manifest)
+    data = VideoInput(args.model, args.fps, args.resolution, prompt=PROMPT if args.joint_timing else None)
     train_rows = [r for r in manifest['recordings'] if r['split'] == 'train']
     val_rows = [r for r in manifest['recordings'] if r['split'] == 'val']
     if args.overfit_id:

@@ -4,7 +4,7 @@ from pathlib import Path
 import torch
 
 from model_runtime import load_model, train_step
-from timeline import OUTPUT, read_json, write_json
+from timeline import OUTPUT, load_manifest, write_json
 from timeline_data import VideoInput
 
 
@@ -18,9 +18,8 @@ if __name__ == '__main__':
     args = parser.parse_args()
     torch.set_num_threads(4)
     torch.manual_seed(2025)
-    manifest = read_json(args.manifest)
-    data = VideoInput(args.model, args.fps, args.resolution,
-                      include_unknown=manifest.get('include_unknown', False))
+    manifest = load_manifest(args.manifest)
+    data = VideoInput(args.model, args.fps, args.resolution)
     records = manifest['recordings']
     def length(row):
         return data.encode(row['video'], row['target'], decode=False)[1]['total_tokens']

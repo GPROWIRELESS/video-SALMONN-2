@@ -2,7 +2,7 @@
 import argparse
 from pathlib import Path
 import torch
-from timeline import OUTPUT, read_json, write_json
+from timeline import OUTPUT, load_manifest, write_json
 from timeline_data import VideoInput
 
 
@@ -27,8 +27,7 @@ if __name__ == '__main__':
     parser.add_argument('--output', type=Path, default=OUTPUT/'data_check.json')
     args = parser.parse_args()
     torch.set_num_threads(4)
-    manifest = read_json(args.manifest)
-    data = VideoInput(args.model, args.fps, args.resolution,
-                      include_unknown=manifest.get('include_unknown', False))
+    manifest = load_manifest(args.manifest)
+    data = VideoInput(args.model, args.fps, args.resolution)
     report = check(data, manifest['recordings'], args.decode)
     write_json(args.output, dict(settings=data.settings(), decoded=args.decode, recordings=report))

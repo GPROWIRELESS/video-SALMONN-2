@@ -6,7 +6,7 @@ import torch
 from torch import nn
 from torch.nn import functional as F
 
-from timeline import EVENTS, STAGES, TRACKS, validate
+from timeline import EVENTS, STAGES, TRACKS, UNKNOWN, validate, validate_labels
 
 WINDOW_SECONDS = 2.0
 HEAD_FILE = 'joint_timing.pt'
@@ -52,13 +52,13 @@ def targets(target, spans, center, window_seconds=WINDOW_SECONDS):
     frame = np.searchsorted(spans[:, 0], center, side='right')  # one-based source frame
     labels, distances, active = [], [], []
     for hand in TRACKS:
-        stage, events, bounds = STAGES[2], [], [0., 0.]
+        stage, events, bounds = UNKNOWN, [], [0., 0.]
         for row in target[hand]:
             a, b = row['frame_number']
             if a <= frame <= b:
                 stage, events = row['stage'], row['events']
                 bounds = [center - spans[a - 1, 0], spans[b - 1, 1] - center]
-        labels.append(STAGES.index(stage) if stage in STAGES else 2)
+        labels.append(STAGES.index(stage))
         labels.extend(int(e in events) for e in EVENTS[:-1])
         active.append(stage in STAGES[:2] or any(e in EVENTS[:-1] for e in events))
         distances.append(np.clip(bounds, 0., window_seconds))
@@ -97,6 +97,7 @@ class WindowQueries:
 
 
 def train_record(model, optimizer, data, row, rng, *, timing_weight=1., grad_clip=1.):
+    validate(row['target'], row['frames'])
     reader = data.open_video(row['video'])
     if len(reader) != row['frames']:
         raise ValueError(f"Source frame count changed: {row['id']}")
@@ -128,7 +129,7 @@ def train_record(model, optimizer, data, row, rng, *, timing_weight=1., grad_cli
                 mean_preclip_grad_norm=norm, clipped_step_fraction=clipped)
 
 
-def assemble(observations, spans, idle):
+def assemble(observations, spans):
     """Merge stage runs and convert continuous boundaries into inclusive source frames."""
     midpoints = spans.mean(axis=1)
     result = {hand: [] for hand in TRACKS}
@@ -137,10 +138,11 @@ def assemble(observations, spans, idle):
         for obs in observations:
             center = obs['center_seconds']
             stage, events, distances = (obs[hand][k] for k in ('stage', 'events', 'distances'))
+            validate_labels(stage, events, f'{hand} observation at {center:g}s')
             start, end = center - distances[0], center + distances[1]
-            if stage == idle and events == [idle]:
+            if stage == UNKNOWN and events == [UNKNOWN]:
                 start, end = obs['window_seconds']
-            if runs and runs[-1]['stage'] == stage and (stage != idle or runs[-1]['events'] == set(events)):
+            if runs and runs[-1]['stage'] == stage and (stage != UNKNOWN or runs[-1]['events'] == set(events)):
                 runs[-1].update(end=end, last=center)
                 runs[-1]['events'].update(events)
             else:
@@ -151,9 +153,7 @@ def assemble(observations, spans, idle):
                 cut = np.clip((prev['end'] + curr['start']) / 2, prev['last'], curr['first'])
                 prev['end'], curr['start'] = cut, cut
         for run in runs:
-            events = [e for e in EVENTS[:-1] if e in run['events']] or [idle]
-            if run['stage'] == 'none' and events == ['none']:
-                continue
+            events = [e for e in EVENTS[:-1] if e in run['events']] or [UNKNOWN]
             a, b = np.searchsorted(midpoints, [run['start'], run['end']])
             if a < b:
                 result[hand].append(dict(frame_number=[int(a + 1), int(b)], stage=run['stage'], events=events))
@@ -166,7 +166,6 @@ def predict_joint(model, data, video, window_seconds):
     trained_window = model.timing_head.window_seconds
     if window_seconds not in (None, trained_window):
         raise ValueError(f'Joint checkpoint uses {trained_window:g}-second windows')
-    idle = 'unknown' if data.include_unknown else 'none'
     reader = data.open_video(video)
     spans, ranges = windows(reader, trained_window)
     queries = WindowQueries(data.tokenizer)
@@ -180,11 +179,11 @@ def predict_joint(model, data, video, window_seconds):
         for index, hand in enumerate(TRACKS):
             choices = [scores[index * len(queries.choices) + j, options].argmax().item()
                        for j, options in enumerate(queries.choices)]
-            stage = (*STAGES[:2], idle)[choices[0]]
-            events = [e for e, yes in zip(EVENTS[:-1], choices[1:]) if yes] or [idle]
+            stage = STAGES[choices[0]]
+            events = [e for e, yes in zip(EVENTS[:-1], choices[1:]) if yes] or [UNKNOWN]
             obs[hand] = dict(stage=stage, events=events, distances=boundaries[index])
         observations.append(obs)
-    return (assemble(observations, spans, idle), observations,
+    return (assemble(observations, spans), observations,
             dict(decoder='joint_numeric_timing', video=str(video), frames=len(spans), sampling_fps=data.fps,
                  windows=len(ranges),
                  duration_seconds=spans[-1, 1], window_seconds=trained_window))

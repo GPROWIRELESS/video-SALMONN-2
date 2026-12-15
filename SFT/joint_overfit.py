@@ -4,7 +4,7 @@ from pathlib import Path
 import subprocess
 import sys
 
-from timeline import HERE, OUTPUT, read_json, write_json
+from timeline import HERE, OUTPUT, load_manifest, read_json, write_json
 
 
 def summarize(run, recording_id, epochs, min_f1, max_error):
@@ -48,7 +48,7 @@ def main():
         parser.error('--fps must be finite and positive')
     if args.epochs < 1 or not 0 < args.min_f1 <= 1 or not 0 <= args.max_error_seconds < float('inf'):
         parser.error('Provide positive epochs, F1 in (0, 1], and a finite nonnegative boundary error')
-    training = [r for r in read_json(args.manifest)['recordings'] if r['split'] == 'train']
+    training = [r for r in load_manifest(args.manifest)['recordings'] if r['split'] == 'train']
     if not training:
         parser.error('The manifest has no training recordings')
     selected = args.recording_id if args.recording_id is not None else training[0]['id']

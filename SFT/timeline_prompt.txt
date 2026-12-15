@@ -3,12 +3,13 @@ Watch the complete robotic ring grab-transfer-place exercise. Track the left PSM
 For each hand, report one interval per observed stage of each ring attempt, in chronological order. Use the exact stage labels below.
 - "reach and grab ring" starts when the PSM moves toward a particular ring and includes grasp attempts until the ring is secured or the attempt is abandoned.
 - "transfer and place ring" starts when the PSM moves the secured ring and includes carrying, handover, positioning and release until placement, drop or abandonment.
+- "unknown" covers periods when neither named stage can be identified.
 
 Include partial stages when visible. Start a new interval when the stage changes or a new attempt begins. Determine boundaries from the visible action, even when a stage lasts many sampled frames.
 
-In each stage interval, list all distinct visible events affecting that hand during the interval. Allowed event labels are "drop ring", "handover ring", "PSM out of view", "PSM hit spikes", "PSM hit PSM", "PSM hit ECM", "wrong spikes", and "ring bounce". If no listed event is visible during the stage, use ["none"]. If a listed event occurs outside both stages, report the event's own frame range with stage "none". Omit idle periods with no listed event. Gaps are expected. Use [] for a hand with no reportable intervals.
+In each stage interval, list all distinct visible events affecting that hand during the interval. Named event labels are "drop ring", "handover ring", "PSM out of view", "PSM hit spikes", "PSM hit PSM", "PSM hit ECM", "wrong spikes", and "ring bounce". If no named event is visible, use ["unknown"] alone. Include periods with stage "unknown" for each hand, including idle periods. If a named event occurs outside both named stages, report the event's own frame range with stage "unknown".
 
 Return only one JSON object with exactly the keys "left" and "right". Each value is an array. Each interval has exactly the keys "frame_number", "stage", and "events". Use double quotes, integer frame numbers, and a nonempty array of event labels for each interval. Omit Markdown fences and commentary.
 
 Example of the format (frame numbers and observations are illustrative):
-{"left":[{"frame_number":[18,47],"stage":"reach and grab ring","events":["none"]},{"frame_number":[48,103],"stage":"transfer and place ring","events":["drop ring"]}],"right":[{"frame_number":[61,75],"stage":"none","events":["PSM out of view"]}]}
+{"left":[{"frame_number":[1,17],"stage":"unknown","events":["unknown"]},{"frame_number":[18,47],"stage":"reach and grab ring","events":["unknown"]},{"frame_number":[48,75],"stage":"transfer and place ring","events":["drop ring"]}],"right":[{"frame_number":[1,60],"stage":"unknown","events":["unknown"]},{"frame_number":[61,75],"stage":"unknown","events":["PSM out of view"]}]}

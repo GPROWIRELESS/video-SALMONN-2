@@ -8,13 +8,24 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
 OUTPUT = ROOT / 'output' / 'whole_video_sft'
 TRACKS = ('left', 'right')
-STAGES = ('reach and grab ring', 'transfer and place ring', 'none')
+UNKNOWN = 'unknown'
+STAGES = ('reach and grab ring', 'transfer and place ring', UNKNOWN)
 EVENTS = ('drop ring', 'handover ring', 'PSM out of view', 'PSM hit spikes',
-          'PSM hit PSM', 'PSM hit ECM', 'wrong spikes', 'ring bounce', 'none')
+          'PSM hit PSM', 'PSM hit ECM', 'wrong spikes', 'ring bounce', UNKNOWN)
 
 
 def read_json(path):
     return json.loads(Path(path).read_text(encoding='utf-8-sig'), object_pairs_hook=unique_keys)
+
+
+def load_manifest(path):
+    manifest = read_json(path)
+    for row in manifest['recordings']:
+        try:
+            validate(row['target'], row['frames'])
+        except ValueError as exc:
+            raise ValueError(f"{path}, recording {row['id']}: {exc}") from exc
+    return manifest
 
 
 def unique_keys(pairs):
@@ -33,6 +44,18 @@ def write_json(path, value):
         json.dump(value, stream, indent=2, ensure_ascii=False, allow_nan=False)
         stream.write('\n')
     os.replace(stream.name, path)
+
+
+def validate_labels(stage, events, where):
+    if stage not in STAGES:
+        raise ValueError(f'{where}: invalid stage label {stage!r}; expected one of {STAGES}')
+    if not isinstance(events, list) or not events:
+        raise ValueError(f'{where}: events must be a nonempty array')
+    for event in events:
+        if event not in EVENTS:
+            raise ValueError(f'{where}: invalid event label {event!r}; expected one of {EVENTS}')
+    if len(events) != len(set(events)) or (UNKNOWN in events and len(events) != 1):
+        raise ValueError(f'{where}: events must be distinct and {UNKNOWN!r} must appear alone')
 
 
 def validate(timeline, frames):
@@ -57,9 +80,5 @@ def validate(timeline, frames):
                 if span[0] == previous[1]:
                     shared.append({'hand': hand, 'frame': span[0]})
             previous = span
-            events = row['events']
-            if (row['stage'] not in (*STAGES, 'unknown') or not isinstance(events, list) or not events
-                    or any(e not in (*EVENTS, 'unknown') for e in events) or len(events) != len(set(events))
-                    or (set(events).intersection({'none', 'unknown'}) and len(events) != 1)):
-                raise ValueError(f'{where}: invalid stage/event labels')
+            validate_labels(row['stage'], row['events'], where)
     return shared
