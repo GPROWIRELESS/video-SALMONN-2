@@ -10,9 +10,9 @@ import sys
 from tempfile import TemporaryDirectory
 
 from evaluate import validation_rank
-from timeline import HERE, OUTPUT, ROOT, load_manifest, read_json, write_json
-
-DEFAULT_WINDOW_SECONDS = 2.0
+from joint_data import OUTPUT, SCHEMA, load_manifest
+from joint_windows import Settings
+from timeline import HERE, ROOT, read_json, write_json
 
 
 def positive(value):
@@ -27,10 +27,6 @@ def search(args, plan):
     plan_file = directory / 'search.json'
     if plan_file.exists():
         previous = read_json(plan_file)
-        previous.setdefault('model', '8B')
-        for trial in previous['trials']:
-            trial.setdefault('fps', 4.0)  # Older search plans used the trainer's 4 FPS default.
-            trial.setdefault('window_seconds', DEFAULT_WINDOW_SECONDS)
         if previous != plan:
             raise ValueError('Search settings changed. Use a new --out for this grid.')
     else:
@@ -51,20 +47,19 @@ def search(args, plan):
             subprocess.run(cmd, check=True)
         checkpoint = Path(read_json(run / 'best.json')['checkpoint'])
         metrics = read_json(checkpoint / 'validation' / 'metrics.json')
-        row = dict(trial=index, model=plan['model'], **trial, checkpoint=str(checkpoint), stage_f1=metrics['stage']['f1'],
-                   event_f1=metrics['event_micro']['f1'], invalid_recordings=metrics['invalid_recordings'],
-                   median_start_error_seconds=metrics['median_start_error_seconds'],
-                   median_end_error_seconds=metrics['median_end_error_seconds'])
+        row = dict(trial=index, model=plan['model'], **trial, checkpoint=str(checkpoint),
+                   selection=metrics['selection'], stages=metrics['stages'], event_micro=metrics['event_micro'],
+                   invalid_recordings=metrics['invalid_recordings'])
         ranked.append((validation_rank(metrics), row))
         ranked.sort(key=lambda pair: pair[0], reverse=True)
         write_json(directory / 'leaderboard.json', [r for _, r in ranked])
     best = ranked[0][1]
     write_json(directory / 'winner.json', best)
-    print(f"Winner: trial {best['trial']}, validation stage F1={best['stage_f1']}, {best['checkpoint']}", flush=True)
-    prediction = directory / 'test_prediction.json'
+    print(f"Winner: trial {best['trial']}, validation score={best['selection']['score']}, {best['checkpoint']}", flush=True)
+    prediction = directory / 'test_prediction'
     if not prediction.exists():
         with TemporaryDirectory(dir=directory) as tmp:
-            target = Path(tmp) / 'prediction.json'
+            target = Path(tmp) / 'prediction'
             subprocess.run([sys.executable, '-u', str(HERE / 'predict_timeline.py'),
                             '--adapter', best['checkpoint'], '--video', plan['test_video'],
                             '--output', str(target)], check=True)
@@ -80,24 +75,41 @@ def main():
     parser.add_argument('--out', type=Path, default=OUTPUT/'joint_search')
     parser.add_argument('--test-video', type=Path, default=ROOT.parent/'test'/'test.mp4')
     parser.add_argument('--epochs', type=int, default=10)
-    parser.add_argument('--fps', nargs='+', type=positive, default=[4.0],
-                        help='Video sampling rates to try (default 4 FPS)')
+    parser.add_argument('--stage-mode', nargs='+', choices=('all', 'combined', 'both'), default=['both'])
+    parser.add_argument('--fps', nargs='+', type=positive, default=[10.])
     parser.add_argument('--lr', nargs='+', type=positive, default=[2e-5, 5e-5])
-    parser.add_argument('--grad-clip', nargs='+', type=positive, default=[1., 0.5])
-    parser.add_argument('--timing-lr', nargs='+', type=positive, default=[1e-3])
-    parser.add_argument('--timing-weight', nargs='+', type=positive, default=[1.])
-    parser.add_argument('--window-seconds', nargs='+', type=positive, default=[DEFAULT_WINDOW_SECONDS],
-                        help='Joint training window lengths to try (default 2 seconds)')
+    parser.add_argument('--grad-clip', nargs='+', type=positive, default=[1., .5])
+    parser.add_argument('--frame-lr', '--timing-lr', nargs='+', type=positive, default=[1e-3])
+    parser.add_argument('--event-frame-lr', nargs='+', type=positive, default=[1e-4])
+    parser.add_argument('--event-positive-fraction', nargs='+', type=float, default=[.5])
+    for key in ('timing-weight', 'stage-frame-weight', 'event-frame-weight', 'event-ce-weight'):
+        parser.add_argument('--'+key, nargs='+', type=positive, default=[1.])
+    for key in ('window_seconds', 'window_step', 'prediction_stride'):
+        parser.add_argument('--'+key.replace('_', '-'), nargs='+', type=positive, default=[getattr(Settings, key)])
+    parser.add_argument('--ablation', action='store_true',
+                        help='Run A–E using the baseline LR and gradient clip, varying mode, FPS and stride')
     parser.add_argument('--dry-run', action='store_true', help='Print the grid without starting training')
     args = parser.parse_args()
     if args.epochs < 1 or not args.test_video.is_file():
         parser.error('Provide a positive epoch count and an existing --test-video')
+    if any(not 0 <= f < 1 for f in args.event_positive_fraction):
+        parser.error('Event positive fractions must be in [0, 1)')
     rows = load_manifest(args.manifest)['recordings']
     if not all(any(r['split'] == split for r in rows) for split in ('train', 'val')):
         parser.error('The search needs both training and validation recordings in the manifest')
-    keys = ('lr', 'grad_clip', 'timing_lr', 'timing_weight', 'fps', 'window_seconds')
-    trials = [dict(zip(keys, combo)) for combo in product(*(dict.fromkeys(getattr(args, k)) for k in keys))]
-    plan = dict(model=args.model, manifest=str(args.manifest.resolve()),
+    keys = ('lr', 'grad_clip', 'frame_lr', 'event_frame_lr', 'event_positive_fraction',
+            'timing_weight', 'stage_frame_weight', 'event_frame_weight',
+            'event_ce_weight', 'fps', 'stage_mode', 'window_seconds', 'window_step', 'prediction_stride')
+    if args.ablation:
+        base = {k: getattr(args, k)[0] for k in keys}
+        trials = [dict(base, stage_mode=mode, fps=fps, prediction_stride=stride)
+                  for mode, fps, stride in [('combined', 10., .5), ('all', 10., .5), ('both', 10., .5),
+                                            ('both', 4., .5), ('both', 10., .25)]]
+    else:
+        trials = [dict(zip(keys, combo)) for combo in product(*(dict.fromkeys(getattr(args, k)) for k in keys))]
+    for trial in trials:
+        Settings(trial['stage_mode'], trial['window_seconds'], trial['window_step'], trial['prediction_stride'])
+    plan = dict(schema_version=SCHEMA, model=args.model, manifest=str(args.manifest.resolve()),
                 manifest_sha256=hashlib.sha256(args.manifest.read_bytes()).hexdigest(),
                 epochs=args.epochs, test_video=str(args.test_video.resolve()), trials=trials)
     print(f'Pro-{args.model}: {len(trials)} trials x {args.epochs} epochs. Output: {args.out}', flush=True)

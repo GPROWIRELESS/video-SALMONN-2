@@ -10,6 +10,9 @@ from timeline_data import VideoInput
 from timeline_decoder import TimelineDecoder
 from model_runtime import gpu_inputs, load_model
 from joint_timing import BoundaryHead, predict_joint
+from joint_frames import FrameHeads
+from joint_decode import predict_frames, save_predictions
+from joint_data import OUTPUT as JOINT_OUTPUT
 
 from window_prediction import IncompleteEventList, WINDOW_SECONDS, predict_windows
 
@@ -17,7 +20,7 @@ from window_prediction import IncompleteEventList, WINDOW_SECONDS, predict_windo
 def inference_data(adapter, base, fps, resolution):
     if adapter:
         config = read_json(Path(adapter)/'input_config.json')
-        config = {k: v for k, v in config.items() if k not in ('joint_timing', 'window_seconds', 'include_unknown')}
+        config = {k: v for k, v in config.items() if k in ('model', 'fps', 'resolution', 'prompt')}
         if base is not None or fps is not None or resolution is not None:
             raise ValueError('Adapter already specifies the base, prompt and sampling settings')
         return VideoInput(**config)
@@ -60,6 +63,16 @@ def parse_response(raw, stats):
 def generate(model, data, video, directory, max_tokens, *, window_seconds=None):
     directory = Path(directory)
     directory.mkdir(parents=True)
+    if isinstance(getattr(model, 'frame_heads', None), FrameHeads):
+        try:
+            target, answers, stats = predict_frames(model, data, video, window_seconds)
+        except ValueError as exc:
+            write_json(directory/'generation.json', dict(video=str(video), error=str(exc)))
+            return None, str(exc)
+        save_predictions(directory, target, model.frame_heads.settings)
+        write_json(directory/'window_answers.json', answers)
+        write_json(directory/'generation.json', dict(**stats, error=None))
+        return target, None
     joint = isinstance(getattr(model, 'timing_head', None), BoundaryHead)
     if joint or window_seconds is not None:
         try:
@@ -98,6 +111,11 @@ def window_arguments(parser):
 
 
 def prediction_window(args, model):
+    if isinstance(getattr(model, 'frame_heads', None), FrameHeads):
+        length = model.frame_heads.settings.window_seconds
+        if args.whole_video or args.window_seconds not in (None, length):
+            raise ValueError('Joint frame checkpoints require their saved window settings')
+        return length
     if args.whole_video or args.window_seconds is not None:
         return args.window_seconds
     head = getattr(model, 'timing_head', None)
@@ -118,9 +136,11 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     model_arguments(parser)
     parser.add_argument('--video', required=True, type=Path)
-    parser.add_argument('--out', type=Path, default=OUTPUT/'prediction',
-                        help='New directory for timeline.json, raw text and generation metadata')
+    parser.add_argument('--out', type=Path,
+                        help='New directory for predictions and metadata')
     args = parser.parse_args()
+    joint = args.adapter and read_json(args.adapter/'input_config.json').get('joint_frames')
+    args.out = args.out or (JOINT_OUTPUT if joint else OUTPUT)/'prediction'
     if args.out.exists():
         parser.error(f'Choose a new prediction directory: {args.out}')
     torch.set_num_threads(4)
@@ -128,8 +148,9 @@ if __name__ == '__main__':
     model = load_model(data.model, args.adapter)
     _, error = generate(model, data, args.video, args.out, args.max_tokens,
                         window_seconds=prediction_window(args, model))
-    write_json(args.out/'input_config.json', dict(**data.settings(), max_tokens=args.max_tokens,
+    metadata = model.frame_heads.settings.metadata() if joint else {}
+    write_json(args.out/'input_config.json', dict(**data.settings(), **metadata, max_tokens=args.max_tokens,
                adapter=str(args.adapter.resolve()) if args.adapter else None))
     if error:
         raise SystemExit(f'Invalid timeline: {error}. See {args.out} for raw output.')
-    print(args.out/'timeline.json')
+    print(args.out if joint else args.out/'timeline.json')

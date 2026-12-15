@@ -5,6 +5,8 @@ import sys
 import torch
 from peft import LoraConfig, PeftModel, get_peft_model
 from joint_timing import WINDOW_SECONDS, attach_head
+from joint_frames import attach_heads
+from joint_windows import Settings
 
 from timeline import ROOT, read_json
 from timeline_data import resolve_model
@@ -13,8 +15,7 @@ sys.path.insert(0, str(ROOT / 'video_SALMONN2_pro'))
 from qwenvl.model.modeling_qwen3_vl import Qwen3VLForConditionalGeneration
 
 
-def load_model(base, adapter=None, training=False, rank=16, alpha=32, joint_timing=False,
-               window_seconds=WINDOW_SECONDS):
+def load_model(base, adapter=None, training=False, rank=16, alpha=32, settings=None):
     if not torch.cuda.is_available() or not torch.cuda.is_bf16_supported():
         raise RuntimeError('BF16 CUDA GPU required for model execution')
     base = resolve_model(base)
@@ -40,23 +41,28 @@ def load_model(base, adapter=None, training=False, rank=16, alpha=32, joint_timi
         model = get_peft_model(model, config)
     config_path = Path(adapter)/'input_config.json' if adapter else None
     input_config = read_json(config_path) if config_path and config_path.is_file() else {}
-    joint_checkpoint = input_config.get('joint_timing', False)
-    if joint_checkpoint:
-        window_seconds = input_config.get('window_seconds', WINDOW_SECONDS)
+    if input_config.get('joint_frames'):
+        saved = Settings.from_config(input_config)
+        if settings is not None and saved != settings:
+            raise ValueError('Joint frame window settings changed')
+        settings = saved
+    elif adapter and (training or settings is not None):
+        raise ValueError('Cannot resume a legacy adapter with joint frame training')
     if training:
         trainable = [name for name, p in model.named_parameters() if p.requires_grad]
         if not trainable or any('.language_model.' not in name or '.lora_' not in name
                                 for name in trainable):
             raise RuntimeError('Expected only language-model LoRA parameters to be trainable')
-        if joint_timing or joint_checkpoint:
-            attach_head(model, adapter if joint_checkpoint else None, window_seconds=window_seconds)
+        attach_heads(model, settings or Settings(), adapter)
         model.config.use_cache = False
         model.gradient_checkpointing_enable(gradient_checkpointing_kwargs={'use_reentrant': False})
         model.train()
         model.get_base_model().model.visual.eval()
     else:
-        if joint_checkpoint:
-            attach_head(model, adapter, window_seconds=window_seconds)
+        if settings:
+            attach_heads(model, settings, adapter)
+        elif input_config.get('joint_timing'):
+            attach_head(model, adapter, window_seconds=input_config.get('window_seconds', WINDOW_SECONDS))
         model.eval()
     return model
 

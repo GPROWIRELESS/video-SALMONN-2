@@ -1,10 +1,9 @@
-"""Joint next-token label supervision and numeric boundary regression on video windows."""
+"""Legacy second-based joint checkpoints. New training and inference use joint_frames and joint_decode."""
 from pathlib import Path
 
 import numpy as np
 import torch
 from torch import nn
-from torch.nn import functional as F
 
 from timeline import EVENTS, STAGES, TRACKS, UNKNOWN, validate, validate_labels
 
@@ -94,39 +93,6 @@ class WindowQueries:
         logits = base.lm_head(states).float()
         distances = model.timing_head(states[::len(self.choices)])
         return logits, distances
-
-
-def train_record(model, optimizer, data, row, rng, *, timing_weight=1., grad_clip=1.):
-    validate(row['target'], row['frames'])
-    reader = data.open_video(row['video'])
-    if len(reader) != row['frames']:
-        raise ValueError(f"Source frame count changed: {row['id']}")
-    window_seconds = model.timing_head.window_seconds
-    spans, ranges = windows(reader, window_seconds)
-    rng.shuffle(ranges)
-    queries = WindowQueries(data.tokenizer)
-    choices = queries.choices * len(TRACKS)
-    totals = np.zeros(5)
-    params = [p for p in model.parameters() if p.requires_grad]
-    for first, stop in ranges:
-        center = (spans[first, 0] + spans[stop - 1, 1]) / 2
-        labels, bounds, mask = targets(row['target'], spans, center, window_seconds)
-        optimizer.zero_grad(set_to_none=True)
-        logits, distances = queries.forward(model, data, reader, first, stop)
-        token_ids = [options[label] for options, label in zip(choices, labels)]
-        losses = F.cross_entropy(logits, torch.tensor(token_ids, device=logits.device), reduction='none')
-        per_hand = losses.reshape(len(TRACKS), -1)
-        language = (per_hand[:, 0].mean() + per_hand[:, 1:].mean()) / 2
-        timing = (F.smooth_l1_loss(distances[mask], distances.new_tensor(bounds)[mask], beta=0.5)
-                  if any(mask) else distances.sum() * 0.)
-        loss = language + timing_weight * timing
-        loss.backward()
-        norm = torch.nn.utils.clip_grad_norm_(params, grad_clip, error_if_nonfinite=True).item()
-        optimizer.step()
-        totals += [loss.item(), language.item(), timing.item(), norm, norm > grad_clip]
-    loss, language, timing, norm, clipped = (totals / len(ranges)).tolist()
-    return dict(loss=loss, language_loss=language, timing_loss=timing, optimizer_steps=len(ranges),
-                mean_preclip_grad_norm=norm, clipped_step_fraction=clipped)
 
 
 def assemble(observations, spans):

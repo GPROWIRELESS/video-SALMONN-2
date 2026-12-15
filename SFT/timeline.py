@@ -20,6 +20,9 @@ def read_json(path):
 
 def load_manifest(path):
     manifest = read_json(path)
+    if 'schema_version' in manifest:
+        from joint_data import validate_manifest
+        return validate_manifest(manifest)
     for row in manifest['recordings']:
         try:
             validate(row['target'], row['frames'])

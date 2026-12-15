@@ -1,4 +1,4 @@
-"""Build one timestamped token sequence per complete recording."""
+"""Build visual tokens for joint source-frame queries and legacy inference."""
 import math
 import json
 from pathlib import Path
@@ -49,8 +49,9 @@ class VideoInput:
         reader = self.open_video(video)
         return self.encode_frames(reader, 0, len(reader), target=target, decode=decode, reserve=reserve)
 
-    def encode_frames(self, reader, start, stop, *, target=None, decode=True, reserve=0, sampled_ids=False, question=None):
-        """Encode [start, stop) with 1-based source or sampled frame IDs local to the clip."""
+    def encode_frames(self, reader, start, stop, *, target=None, decode=True, reserve=0, sampled_ids=False, question=None,
+                      global_ids=False):
+        """Encode [start, stop) with global frame IDs for joint training and inference."""
         if sampled_ids and target is not None:
             raise ValueError('Training annotations use source frame IDs')
         if not 0 <= start < stop <= len(reader):
@@ -64,6 +65,8 @@ class VideoInput:
         indices = np.linspace(start, stop - 1, sampled, dtype=np.int64)
         source_ids = indices + 1
         frame_ids = np.arange(1, sampled + 1) if sampled_ids else source_ids - start
+        if global_ids:
+            frame_ids = source_ids
         times = reader.get_frame_timestamp(indices)[:, 0] - origin
         temporal = self.processor.temporal_patch_size
         pad = (-sampled) % temporal
@@ -77,7 +80,8 @@ class VideoInput:
         blocks = []
         for i in range(0, len(indices), temporal):
             ids = ','.join(str(n) for n in frame_ids[i:i+temporal])
-            blocks.append(f'<{times[i:i+temporal].mean():.2f} seconds> frames {ids} {vision}')
+            prefix = '' if global_ids else f'<{times[i:i+temporal].mean():.2f} seconds> '
+            blocks.append(f'{prefix}frames {ids} {vision}')
         prompt = self.prompt.replace('{frames}', str(sampled if sampled_ids else frames))
         message = ''.join(blocks) + '\n' + (prompt if question is None else question)
         if question is None and not sampled_ids and (start or stop != len(reader)):

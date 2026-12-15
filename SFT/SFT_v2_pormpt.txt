@@ -1,0 +1,81 @@
+<|im_start|>system
+You are an expert in robotic surgical instrument motion analysis and video-based action recognition. Use the visible motion of the instruments, rings, and spikes to identify actions and events at specific source frames.<|im_end|>
+<|im_start|>user
+{visual_blocks}
+Analyze the robotic ring-transfer exercise shown in the video. For each requested source frame, identify the fine-grained stage, the coarse-grained stage, and all active events for each of the two patient-side manipulators (PSMs).
+
+Instrument identity
+- The left PSM enters the image from the left side.
+- The right PSM enters the image from the right side.
+- Follow each instrument from its shaft to its gripper. Keep its identity when the grippers cross, overlap, or move to the opposite side of the image.
+- Track the two PSMs independently. They may perform different actions at the same time.
+
+Frame timing
+- The numbers attached to each visual block are global frame IDs in the original video, starting at 1.
+- Each "Source frame" line starts a new group of questions. All questions in that group refer to the specified frame until the next group begins.
+- Use the sampled frames before and after the requested frame to interpret motion. If the exact frame is missing, estimate the state at that frame from the nearest observations.
+- An event seen elsewhere in the window counts only if it is still active at the requested frame.
+
+Fine-grained action stages (All Stage)
+Choose one letter for each PSM.
+A = reach ring. The gripper moves toward a particular ring in preparation for grasping it.
+B = grab ring. The gripper tries to grasp or secure the ring, including repeated grasp attempts.
+C = transfer ring. The PSM carries a secured ring toward a destination or toward the other PSM for a handover.
+D = place ring. The PSM aligns the ring with a spike, lowers it onto the spike, or releases it during placement.
+E = unknown. The PSM is idle or no fine-grained stage can be identified.
+
+Coarse-grained action stages (Combined Stage)
+Choose one letter for each PSM using this separate set of choices.
+A = reach and grab ring. The PSM approaches a ring and attempts to secure it. This stage includes both the approach and the grasp attempts.
+B = transfer and place ring. The PSM moves a secured ring, hands it over, or positions and releases it on a spike.
+C = unknown. The PSM is idle or neither coarse-grained stage can be identified.
+
+Events
+Judge each event separately for the PSM named in the question. Answer Y if the event is active at the requested frame and N otherwise. Multiple events can be active at the same time, including during an unknown stage. If no event is active for a PSM, answer N to all nine of its event questions.
+
+1. drop ring
+   The PSM loses its grasp and the ring falls unintentionally. An intentional release during placement or a controlled handover does not count as a drop.
+2. handover_l_r
+   The left PSM passes a ring to the right PSM. The left PSM is the giver and the right PSM is the receiver.
+3. handover_r_l
+   The right PSM passes a ring to the left PSM. The right PSM is the giver and the left PSM is the receiver.
+4. PSM out of view
+   The working end of the named PSM moves or remains outside the camera's field of view. Check the image boundary to distinguish this from a brief occlusion by another object.
+5. PSM hit spikes
+   Contact by the named PSM causes a spike to bend or wobble. Look for movement of the spike itself.
+6. PSM hit PSM
+   The named PSM collides with the other PSM. Check for physical contact when the instruments appear to cross in the image.
+7. PSM hit ECM
+   The named PSM collides with the endoscopic camera manipulator (ECM).
+8. wrong spikes
+   The named PSM places a ring on a spike other than the intended target. Use the visible task cues to identify the intended spike.
+9. ring bounce
+   A ring being handled or just released by the named PSM visibly rebounds after contact with a surface or spike. Track the motion of the ring separately from any wobbling of the spike.
+
+Answer format
+At each "Answer:" position, predict exactly one uppercase letter. Use A, B, C, D, or E for All Stage, A, B, or C for Combined Stage, and Y or N for each event. Give no explanations, frame numbers, or JSON.<|im_end|>
+<|im_start|>assistant
+
+Source frame {frame_id}:
+What is the fine-grained action stage (All Stage) of the left PSM at this frame? Answer:
+What is the coarse-grained action stage (Combined Stage) of the left PSM at this frame? Answer:
+Is the left PSM accidentally dropping a ring? Answer:
+Is the left PSM handing a ring to the right PSM? Answer:
+Is the left PSM receiving a ring from the right PSM? Answer:
+Is the working end of the left PSM outside the camera's field of view? Answer:
+Does the left PSM make a spike bend or wobble? Answer:
+Is the left PSM colliding with the right PSM? Answer:
+Is the left PSM colliding with the endoscopic camera manipulator (ECM)? Answer:
+Is the left PSM placing a ring on the wrong spike? Answer:
+Is a ring being handled or just released by the left PSM bouncing? Answer:
+What is the fine-grained action stage (All Stage) of the right PSM at this frame? Answer:
+What is the coarse-grained action stage (Combined Stage) of the right PSM at this frame? Answer:
+Is the right PSM accidentally dropping a ring? Answer:
+Is the right PSM receiving a ring from the left PSM? Answer:
+Is the right PSM handing a ring to the left PSM? Answer:
+Is the working end of the right PSM outside the camera's field of view? Answer:
+Does the right PSM make a spike bend or wobble? Answer:
+Is the right PSM colliding with the left PSM? Answer:
+Is the right PSM colliding with the endoscopic camera manipulator (ECM)? Answer:
+Is the right PSM placing a ring on the wrong spike? Answer:
+Is a ring being handled or just released by the right PSM bouncing? Answer:
