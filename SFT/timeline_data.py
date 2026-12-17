@@ -8,6 +8,7 @@ import torch
 from decord import VideoReader
 from transformers import AutoTokenizer, AutoVideoProcessor
 
+from prompt_loader import legacy_defaults
 from timeline import HERE, ROOT, TRACKS, read_json, validate
 
 def resolve_model(model):
@@ -50,7 +51,7 @@ class VideoInput:
         return self.encode_frames(reader, 0, len(reader), target=target, decode=decode, reserve=reserve)
 
     def encode_frames(self, reader, start, stop, *, target=None, decode=True, reserve=0, sampled_ids=False, question=None,
-                      global_ids=False):
+                      global_ids=False, frame_prompts=None):
         """Encode [start, stop) with global frame IDs for joint training and inference."""
         if sampled_ids and target is not None:
             raise ValueError('Training annotations use source frame IDs')
@@ -77,16 +78,19 @@ class VideoInput:
         grid_w = width // self.processor.patch_size
         block_size = grid_h * grid_w // self.processor.merge_size**2
         vision = '<|vision_start|>' + '<|video_pad|>' * block_size + '<|vision_end|>'
+        if frame_prompts is None:
+            frame_prompts = legacy_defaults()
+        video_frame_prompt = frame_prompts['video_frame_prompt']
         blocks = []
         for i in range(0, len(indices), temporal):
             ids = ','.join(str(n) for n in frame_ids[i:i+temporal])
             prefix = '' if global_ids else f'<{times[i:i+temporal].mean():.2f} seconds> '
-            blocks.append(f'{prefix}frames {ids} {vision}')
+            blocks.append(f'{prefix}{video_frame_prompt.format(ids=ids)} {vision}')
         prompt = self.prompt.replace('{frames}', str(sampled if sampled_ids else frames))
         message = ''.join(blocks) + '\n' + (prompt if question is None else question)
         if question is None and not sampled_ids and (start or stop != len(reader)):
             message += '\nThis is a clip from a longer recording. Use only this clip and its local frame numbers.'
-        chat = [{'role': 'system', 'content': 'You are a helpful assistant.'},
+        chat = [{'role': 'system', 'content': frame_prompts['system_prompt']},
                 {'role': 'user', 'content': message}]
         prefix = self.tokenizer.apply_chat_template(chat, add_generation_prompt=True)
         grid_t = len(blocks)

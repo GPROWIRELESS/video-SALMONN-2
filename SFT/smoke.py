@@ -10,7 +10,7 @@ from joint_data import OUTPUT, load_manifest
 from joint_frames import HEAD_FILE, FrameQueries, make_optimizer, train_window
 from joint_windows import (event_training_arguments, settings_from_args, source_spans, targets,
                            training_schedule, window_arguments)
-from model_runtime import load_model
+from model_runtime import init_adapter_info, initialize_lora, load_model
 from timeline import write_json
 from timeline_data import VideoInput
 
@@ -26,30 +26,39 @@ def grad_norm(module):
 def smoke(args):
     settings = settings_from_args(args)
     data = VideoInput(args.model, args.fps, args.resolution, prompt=settings.prompt)
+    source = init_adapter_info(args.init_adapter, data.model) if args.init_adapter else None
     manifest = load_manifest(args.manifest)
-    # Require a positive event so every active frame head receives a gradient.
+    # Only the event head requires a window with a positive event.
     rows = [r for r in manifest['recordings'] if r['split'] == 'train']
     spans = {r['id']: source_spans(data.open_video(r['video']), r['frames']) for r in rows}
     schedules, _, sampling = training_schedule(rows, spans, settings, random.Random(2025),
                                               args.event_positive_fraction)
-    positive = {k: v['weight'] for k, v in sampling['events'].items()}
+    weights = {}
+    if settings.stages:
+        weights['stage_frame'] = 1.
+    if settings.events:
+        weights.update(event_ce=1., event_frame=1.,
+                       event_positive={k: v['weight'] for k, v in sampling['events'].items()})
     for row in rows:
         reader = data.open_video(row['video'])
         schedule = schedules[row['id']]
-        w = next((w for w in schedule if targets(row['target'], w.queries, settings)[2]
-                  [:, :, len(settings.stages):].any()), None)
+        w = next((w for w in schedule if not settings.events or
+                  targets(row['target'], w.queries, settings)[2][:, :, len(settings.stages):].any()), None)
         if w:
             break
     else:
-        raise ValueError('No training window with a positive event')
+        raise ValueError('No suitable training window for all enabled heads')
     queries = FrameQueries(data.tokenizer, settings)
     model = load_model(data.model, training=True, settings=settings)
+    if source:
+        initialize_lora(model, source)
     optimizer = make_optimizer(model, 2e-5, 1e-3, args.event_frame_lr)
-    metrics = train_window(model, optimizer, queries, data, reader, w, row['target'],
-                           dict(event_ce=1., stage_frame=1., event_frame=1., event_positive=positive), 1.)
+    metrics = train_window(model, optimizer, queries, data, reader, w, row['target'], weights, 1.)
     norms = dict(lora=grad_norm(model.get_base_model()))
     norms.update({key: grad_norm(head) for key, head in model.frame_heads.heads.items()})
     config = {**data.settings(), **settings.metadata()}
+    if source:
+        config['init_adapter'] = source
     model.eval()
     with TemporaryDirectory() as temp:
         model.save_pretrained(temp)
@@ -73,6 +82,7 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--manifest', type=Path, default=OUTPUT/'manifest.json')
     parser.add_argument('--model', default='8B')
+    parser.add_argument('--init-adapter', type=Path, help='Initialize LoRA only from an epoch or selection JSON')
     parser.add_argument('--fps', type=float, default=10.)
     parser.add_argument('--resolution', nargs=2, type=int, default=[256, 192])
     parser.add_argument('--output', type=Path, default=OUTPUT/'smoke.json')

@@ -181,6 +181,7 @@ class Qwen3VLVisionAttention(nn.Module):
         cu_seqlens: torch.Tensor,
         rotary_pos_emb: Optional[torch.Tensor] = None,
         position_embeddings: Optional[tuple[torch.Tensor, torch.Tensor]] = None,
+        frame_batch_size: int = 1,
         **kwargs,
     ) -> torch.Tensor:
         seq_length = hidden_states.shape[0]
@@ -198,7 +199,19 @@ class Qwen3VLVisionAttention(nn.Module):
         if self.config._attn_implementation != "eager":
             attention_interface = ALL_ATTENTION_FUNCTIONS[self.config._attn_implementation]
 
-        if self.config._attn_implementation == "flash_attention_2":
+        if frame_batch_size > 1 and self.config._attn_implementation == "sdpa":
+            # A single video has the same spatial grid at every time step. Keep
+            # those steps independent in the batch dimension of each SDPA call.
+            frames = cu_seqlens.numel() - 1
+            batches = [x.squeeze(0).unflatten(1, (frames, -1)).transpose(0, 1).split(frame_batch_size)
+                       for x in (query_states, key_states, value_states)]
+            attn_output = torch.cat([
+                attention_interface(
+                    self, q, k, v, attention_mask=None, scaling=self.scaling,
+                    dropout=self.attention_dropout if self.training else 0.0, is_causal=False, **kwargs,
+                )[0] for q, k, v in zip(*batches)
+            ], dim=0)
+        elif self.config._attn_implementation == "flash_attention_2":
             # Flash Attention 2: Use cu_seqlens for variable length attention
             max_seqlen = (cu_seqlens[1:] - cu_seqlens[:-1]).max()
             attn_output, _ = attention_interface(
@@ -566,6 +579,7 @@ class Qwen3VLVisionModel(Qwen3VLPreTrainedModel):
         self.spatial_merge_size = config.spatial_merge_size
         self.patch_size = config.patch_size
         self.spatial_merge_unit = self.spatial_merge_size * self.spatial_merge_size
+        self.frame_batch_size = 1
 
         self.patch_embed = Qwen3VLVisionPatchEmbed(
             config=config,
@@ -731,11 +745,13 @@ class Qwen3VLVisionModel(Qwen3VLPreTrainedModel):
         cu_seqlens = F.pad(cu_seqlens, (1, 0), value=0)
 
         deepstack_feature_lists = []
+        frame_batch_size = self.frame_batch_size if grid_thw.shape[0] == 1 else 1
         for layer_num, blk in enumerate(self.blocks):
             hidden_states = blk(
                 hidden_states,
                 cu_seqlens=cu_seqlens,
                 position_embeddings=position_embeddings,
+                frame_batch_size=frame_batch_size,
                 **kwargs,
             )
             if layer_num in self.deepstack_visual_indexes:
@@ -1136,6 +1152,7 @@ class Qwen3VLModel(Qwen3VLPreTrainedModel):
         video_grid_thw: Optional[torch.LongTensor] = None,
         cache_position: Optional[torch.LongTensor] = None,
         audio_feature: Optional[torch.Tensor] = None,
+        cached_video_features: Optional[tuple] = None,
         **kwargs: Unpack[TransformersKwargs],
     ) -> Union[tuple, Qwen3VLModelOutputWithPast]:
         r"""
@@ -1161,11 +1178,14 @@ class Qwen3VLModel(Qwen3VLPreTrainedModel):
             )
             inputs_embeds = inputs_embeds.masked_scatter(image_mask, image_embeds)
 
-        if pixel_values_videos is not None:
-            video_embeds, deepstack_video_embeds = self.get_video_features(pixel_values_videos, video_grid_thw)
+        if pixel_values_videos is not None or cached_video_features is not None:
+            if cached_video_features is None:
+                video_embeds, deepstack_video_embeds = self.get_video_features(pixel_values_videos, video_grid_thw)
+            else:
+                if pixel_values_videos is not None:
+                    raise ValueError("Pass either video pixels or cached features")
+                video_embeds, deepstack_video_embeds = cached_video_features
             video_embeds = torch.cat(video_embeds, dim=0).to(inputs_embeds.device, inputs_embeds.dtype)
-            if torch.cuda.current_device() == 0:
-                print(f"RANK 0 video embeds shape: {video_embeds.shape}")
             _, video_mask, _ = self.get_placeholder_mask(
                 input_ids, inputs_embeds=inputs_embeds, video_features=video_embeds
             )

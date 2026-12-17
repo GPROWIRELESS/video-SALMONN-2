@@ -2,10 +2,11 @@
 
 import torch
 
-from joint_data import EVENTS, STAGES, export_annotations, interval, validate_target
+from joint_data import STAGES, export_annotations, interval, validate_target
 from joint_frames import FrameQueries
 from joint_windows import source_spans, windows
 from timeline import TRACKS, UNKNOWN, write_json
+from visual_cache import CacheLimits, WindowIO, recording_cache
 
 
 def observations(queries, window, logits, predicted):
@@ -22,9 +23,10 @@ def observations(queries, window, logits, predicted):
                 scores = probabilities[j][i][h]
                 result[key] = dict(label=STAGES[key][scores.index(max(scores))], confidence=max(scores),
                                    frame_number=bounds[i][h][j])
-            result['events'] = {
-                name: dict(probability=probabilities[j][i][h][1], frame_number=bounds[i][h][j])
-                for j, name in enumerate(EVENTS, n)}
+            if queries.settings.events:
+                result['events'] = {
+                    name: dict(probability=probabilities[j][i][h][1], frame_number=bounds[i][h][j])
+                    for j, name in enumerate(queries.settings.events, n)}
             row[hand] = result
         yield row
 
@@ -98,22 +100,23 @@ def assemble(rows, frames, settings):
                 stage = row[hand][key]
                 samples.append((row['frame'], stage['label'], stage['confidence'], stage['frame_number']))
             tracks[key] = complete(decode_track(samples, frames), frames)
-        events = []
-        for label in EVENTS:
-            samples = []
-            for row in rows:
-                p = row[hand]['events'][label]
-                prob = p['probability']
-                samples.append((row['frame'], label if prob >= .5 else None, prob, p['frame_number']))
-            events.extend(decode_track(samples, frames))
-        tracks['events'] = complete(events, frames)
+        if settings.events:
+            events = []
+            for label in settings.events:
+                samples = []
+                for row in rows:
+                    p = row[hand]['events'][label]
+                    prob = p['probability']
+                    samples.append((row['frame'], label if prob >= .5 else None, prob, p['frame_number']))
+                events.extend(decode_track(samples, frames))
+            tracks['events'] = complete(events, frames)
         result[hand] = tracks
-    validate_target(result, frames, settings.stage_mode)
+    validate_target(result, frames, tasks=settings.tasks)
     return result
 
 
 @torch.inference_mode()
-def predict_frames(model, data, video, window_seconds=None):
+def predict_frames(model, data, video, window_seconds=None, *, cache_dir=None, prefetch=False, limits=CacheLimits()):
     settings = model.frame_heads.settings
     if window_seconds not in (None, settings.window_seconds):
         raise ValueError('Joint frame prediction requires the checkpoint window settings')
@@ -121,14 +124,27 @@ def predict_frames(model, data, video, window_seconds=None):
     schedule = windows(source_spans(reader), settings)
     queries = FrameQueries(data.tokenizer, settings)
     rows = []
-    for w in schedule:
-        rows.extend(observations(queries, w, *queries.forward(model, data, reader, w)))
+    if cache_dir or prefetch:
+        io = WindowIO(queries, data, reader, recording_cache(cache_dir, video), prefetch, limits)
+        with io.prepare(schedule) as prepared:
+            for w, item in zip(schedule, prepared, strict=True):
+                rows.extend(observations(queries, w, *queries.forward(model, data, reader, w, item, io)))
+    else:
+        for w in schedule:
+            rows.extend(observations(queries, w, *queries.forward(model, data, reader, w)))
     result = assemble(rows, len(reader), settings)
     stats = dict(**settings.metadata(), decoder='joint_frames', video=str(video), frames=len(reader),
                  sampling_fps=data.fps, windows=len(schedule), query_frames=len(rows))
     return result, rows, stats
 
 
+def prediction_files(target, settings):
+    """Joint exports include shared events in each stage file, event-only has one file."""
+    return {mode: export_annotations(target, mode, include_events=bool(settings.events))
+            for mode in settings.stages or ('events',)}
+
+
 def save_predictions(directory, target, settings):
-    for mode in settings.stages:
-        write_json(directory / f'stage_vlm_{mode}.json', export_annotations(target, mode))
+    for mode, annotations in prediction_files(target, settings).items():
+        filename = 'events.json' if mode == 'events' else f'stage_vlm_{mode}.json'
+        write_json(directory / filename, annotations)

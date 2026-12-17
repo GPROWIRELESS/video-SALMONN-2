@@ -5,6 +5,7 @@ from pathlib import Path
 
 import torch
 
+from visual_cache import CacheLimits
 from timeline import OUTPUT, read_json, unique_keys, validate, write_json
 from timeline_data import VideoInput
 from timeline_decoder import TimelineDecoder
@@ -60,12 +61,13 @@ def parse_response(raw, stats):
     return timeline
 
 
-def generate(model, data, video, directory, max_tokens, *, window_seconds=None):
+def generate(model, data, video, directory, max_tokens, *, window_seconds=None, cache_dir=None, prefetch=False, limits=CacheLimits()):
     directory = Path(directory)
     directory.mkdir(parents=True)
     if isinstance(getattr(model, 'frame_heads', None), FrameHeads):
         try:
-            target, answers, stats = predict_frames(model, data, video, window_seconds)
+            target, answers, stats = predict_frames(model, data, video, window_seconds,
+                                                     cache_dir=cache_dir, prefetch=prefetch, limits=limits)
         except ValueError as exc:
             write_json(directory/'generation.json', dict(video=str(video), error=str(exc)))
             return None, str(exc)

@@ -61,10 +61,11 @@ def validate_track(rows, frames, key):
         raise ValueError(f'{key}: expected last source frame {frames}, got {covered}')
 
 
-def validate_target(target, frames, mode='both'):
+def validate_target(target, frames, mode='both', *, tasks=None):
+    """Require full paired labels for manifests and exactly the enabled tracks for predictions."""
     if not isinstance(target, dict) or set(target) != set(TRACKS):
         raise ValueError('Expected exactly left and right instruments')
-    keys = (*stage_keys(mode), 'events')
+    keys = (*stage_keys(mode), 'events') if tasks is None else tasks
     for hand, tracks in target.items():
         if not isinstance(tracks, dict) or set(tracks) != set(keys):
             raise ValueError(f'{hand}: expected tracks {keys}')
@@ -105,12 +106,15 @@ def parse_pair(annotations, frames):
     return result
 
 
-def export_annotations(target, mode):
+def export_annotations(target, mode, *, include_events=True):
     """Keep individual event instances even if multiple events share endpoints."""
     data = {}
     for hand, tracks in target.items():
-        rows = [dict(frame_number=r['frame_number'], stage=[r['label']]) for r in tracks[mode]]
-        rows.extend(dict(frame_number=r['frame_number'], events=[r['label']]) for r in tracks['events'])
+        rows = []
+        if mode != 'events':
+            rows.extend(dict(frame_number=r['frame_number'], stage=[r['label']]) for r in tracks[mode])
+        if mode == 'events' or (include_events and 'events' in tracks):
+            rows.extend(dict(frame_number=r['frame_number'], events=[r['label']]) for r in tracks['events'])
         data[hand] = sorted(rows, key=lambda r: r['frame_number'][0])
     return data
 

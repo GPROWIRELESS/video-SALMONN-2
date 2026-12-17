@@ -5,7 +5,7 @@ import subprocess
 import sys
 
 from joint_data import OUTPUT, load_manifest
-from joint_windows import event_training_arguments, window_arguments
+from joint_windows import event_training_arguments, settings_from_args, window_arguments
 from timeline import HERE, UNKNOWN, read_json, write_json
 
 
@@ -23,26 +23,31 @@ def summarize(run, recording_id, epochs, min_f1, max_error):
         metrics = read_json(checkpoint / 'validation' / 'metrics.json')
         if [s['id'] for s in steps] != [recording_id] or [r['id'] for r in metrics['recordings']] != [recording_id]:
             raise ValueError(f'{checkpoint}: expected training and evaluation on {recording_id} only')
-        tasks = dict(**metrics['stages'], events=metrics['event_micro'])
+        tasks = metrics['stages'].copy()
+        if 'event_micro' in metrics:
+            tasks['events'] = metrics['event_micro']
         passed = {k: passes(v, min_f1, max_error) for k, v in tasks.items()}
-        history.append(dict(epoch=epoch, checkpoint=str(checkpoint.resolve()), training=steps[0],
-                            event_queries=metrics['recordings'][0].get('event_queries'),
-                            tasks=tasks, passed_tasks=passed,
-                            passed=metrics['invalid_recordings'] == 0 and all(passed.values())))
+        entry = dict(epoch=epoch, checkpoint=str(checkpoint.resolve()), training=steps[0],
+                     tasks=tasks, passed_tasks=passed,
+                     passed=metrics['invalid_recordings'] == 0 and all(passed.values()))
+        if 'events' in tasks:
+            entry['event_queries'] = metrics['recordings'][0].get('event_queries')
+        history.append(entry)
     passing = [row['epoch'] for row in history if row['passed']]
     return dict(recording_id=recording_id, min_f1=min_f1, max_median_boundary_error_frames=max_error,
                 memorization_observed=bool(passing), passing_epochs=passing, final_epoch_passed=history[-1]['passed'],
                 epochs=history)
 
 
-def event_count(row):
-    return sum(r['label'] != UNKNOWN for t in row['target'].values() for r in t['events'])
+def named_count(row, settings):
+    keys = ('events',) if settings.events else settings.stages
+    return sum(r['label'] != UNKNOWN for t in row['target'].values() for key in keys for r in t[key])
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--manifest', type=Path, default=OUTPUT/'manifest.json')
-    parser.add_argument('--recording-id', help='Defaults to the training recording with the most events')
+    parser.add_argument('--recording-id', help='Defaults to most named events, or most named stages in stage mode')
     parser.add_argument('--epochs', type=int, default=10)
     parser.add_argument('--model', choices=('8B', '32B'), default='8B')
     parser.add_argument('--fps', type=float, default=10.)
@@ -56,14 +61,20 @@ def main():
     if args.epochs < 1 or not 0 < args.min_f1 <= 1 or not 0 <= args.max_error_frames < float('inf'):
         parser.error('Provide positive epochs, F1 in (0, 1], and a finite nonnegative boundary error')
     training = [r for r in load_manifest(args.manifest)['recordings'] if r['split'] == 'train']
-    selected = args.recording_id or max(training, key=event_count)['id']
+    settings = settings_from_args(args)
+    selected = args.recording_id or max(training, key=lambda row: named_count(row, settings))['id']
     if not any(r['id'] == selected for r in training):
         parser.error('--recording-id must identify a recording in the training split')
-    run = args.out or OUTPUT/'joint_overfit'/selected
+    root = OUTPUT/'joint_overfit'
+    if args.task_mode != 'joint':
+        root = root/args.task_mode
+    run = args.out or root/selected
     cmd = [sys.executable, '-u', str(HERE/'train.py'), '--overfit-id', selected, '--out', str(run)]
-    for k in ('model', 'manifest', 'epochs', 'fps', 'stage_mode', 'window_seconds', 'window_step', 'prediction_stride',
-              'event_frame_lr', 'event_positive_fraction'):
+    for k in ('model', 'manifest', 'epochs', 'fps', 'task_mode', 'stage_mode', 'window_seconds',
+              'window_step', 'prediction_stride', 'event_frame_lr', 'event_positive_fraction'):
         cmd.extend(['--' + k.replace('_', '-'), str(getattr(args, k))])
+    if args.prompt_file:
+        cmd.extend(['--prompt-file', str(args.prompt_file)])
     if args.resume:
         cmd.append('--resume')
     subprocess.run(cmd, check=True)

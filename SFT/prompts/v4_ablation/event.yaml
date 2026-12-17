@@ -1,0 +1,24 @@
+system_prompt: You analyze robotic ring transfers.
+user_prompt: >-
+  Identify each PSM by the side its shaft enters from. Keep its identity when tips cross.
+  Use motion before and after each 1-based source frame. Answer Y only for events active
+  at that frame, N otherwise. Events may overlap, even during an unknown stage.
+  For a handover, mark both PSMs in the same direction. In L to R the left gives the ring
+  and the right receives it. In R to L the right gives and the left receives.
+  A drop is accidental. Exclude controlled placement and handover releases.
+  Distinguish spike movement from ring rebound, a tip leaving the image from occlusion,
+  and physical collision from tips crossing in projection.
+
+video_frame_prompt: "frames {ids}"
+frame_prompt: "Source frame {frame}:"
+questions:
+  drop ring: "{hand} PSM dropping a ring?"
+  handover_l_r: "{hand} PSM in L to R handover?"
+  handover_r_l: "{hand} PSM in R to L handover?"
+  PSM out of view: "{hand} tip outside the image?"
+  PSM hit spikes: "{hand} PSM making a spike bend or wobble?"
+  PSM hit PSM: "{hand} PSM colliding with the other PSM?"
+  PSM hit ECM: "{hand} PSM colliding with the camera (ECM)?"
+  wrong spikes: "{hand} PSM placing on the wrong spike?"
+  ring bounce: "Ring handled by the {hand} PSM bouncing?"
+answer_prompt: "Answer:"

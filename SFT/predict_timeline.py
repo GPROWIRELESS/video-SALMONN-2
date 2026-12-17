@@ -12,9 +12,9 @@ from joint_timing import BoundaryHead, predict_joint
 from predict import decode_video, inference_data, parse_response, prediction_window, window_arguments
 from window_prediction import predict_windows
 from timeline import read_json
-from joint_data import OUTPUT, export_annotations
+from joint_data import OUTPUT
 from joint_frames import FrameHeads
-from joint_decode import predict_frames, save_predictions
+from joint_decode import predict_frames, prediction_files, save_predictions
 
 
 def predict_timeline(model, data, video, max_tokens, window_seconds):
@@ -56,7 +56,7 @@ def main():
             path.mkdir(parents=True)
             save_predictions(path, timeline, settings)
             return
-        timeline = {k: export_annotations(timeline, k) for k in settings.stages}
+        timeline = prediction_files(timeline, settings)
     formatted = json.dumps(timeline, indent=2, ensure_ascii=False) + '\n'
     if path is None:
         sys.stdout.write(formatted)

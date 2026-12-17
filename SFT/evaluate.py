@@ -4,9 +4,10 @@ from collections import Counter
 from pathlib import Path
 from statistics import mean, median
 
-from joint_data import EVENTS as FRAME_EVENTS, OUTPUT as JOINT_OUTPUT, STAGES as FRAME_STAGES
+from joint_data import OUTPUT as JOINT_OUTPUT, STAGES as FRAME_STAGES
 from joint_data import load_manifest as load_joint_manifest, validate_target
 
+from visual_cache import CacheLimits
 from timeline import EVENTS, OUTPUT, STAGES, TRACKS, UNKNOWN, load_manifest, read_json, write_json
 
 
@@ -156,15 +157,20 @@ def frame_metrics(record_pairs, settings):
                         correct += max(0, min(y, b)-max(x, a)+1)
         stage['frame_accuracy'] = correct / total
         stages[key] = stage
-    events = tracks('events')
-    by_iou = {str(t): interval_metrics(events, FRAME_EVENTS, t) for t in (.1, .3, .5)}
-    event = by_iou['0.5']
-    handovers = interval_metrics([(p['left']['events'], p['right']['events'])
-                                  for _, p in record_pairs if p], ('handover_l_r', 'handover_r_l'))
-    stage_f1 = mean(s['f1'] or 0. for s in stages.values())
-    event_f1 = event['f1'] or 0.
-    return dict(stages=stages, event_micro=event, event_by_iou=by_iou, handover_consistency=handovers,
-                selection=dict(stage=stage_f1, event=event_f1, score=.8*stage_f1 + .2*event_f1))
+    selection = {}
+    result = dict(stages=stages, selection=selection)
+    if stages:
+        selection['stage'] = mean(s['f1'] or 0. for s in stages.values())
+    if settings.events:
+        events = tracks('events')
+        by_iou = {str(t): interval_metrics(events, settings.events, t) for t in (.1, .3, .5)}
+        handovers = interval_metrics([(p['left']['events'], p['right']['events'])
+                                      for _, p in record_pairs if p], ('handover_l_r', 'handover_r_l'))
+        result.update(event_micro=by_iou['0.5'], event_by_iou=by_iou, handover_consistency=handovers)
+        selection['event'] = by_iou['0.5']['f1'] or 0.
+    selection['score'] = (.8 * selection['stage'] + .2 * selection['event']
+                          if settings.task_mode == 'joint' else selection[settings.task_mode])
+    return result
 
 
 def event_query_metrics(reference, answers, settings):
@@ -175,7 +181,7 @@ def event_query_metrics(reference, answers, settings):
     _, bounds, mask = targets(reference, frames, settings)
     n = len(settings.stages)
     positive = mask[..., n:]
-    candidates = [row[h]['events'][event] for row in answers for h in TRACKS for event in FRAME_EVENTS]
+    candidates = [row[h]['events'][event] for row in answers for h in TRACKS for event in settings.events]
     probabilities = np.array([x['probability'] for x in candidates]).reshape(positive.shape)
     predicted = probabilities >= .5
     raw = np.array([x['frame_number'] for x in candidates]).reshape(*positive.shape, 2)
@@ -189,7 +195,7 @@ def event_query_metrics(reference, answers, settings):
 
     return dict(**classification(positive, predicted), questions=int(positive.size),
                 per_class={key: classification(positive[..., i], predicted[..., i])
-                           for i, key in enumerate(FRAME_EVENTS)},
+                           for i, key in enumerate(settings.events)},
                 mean_positive_probability=float(probabilities[positive].mean()) if positive.any() else None,
                 mean_negative_probability=float(probabilities[~positive].mean()) if (~positive).any() else None,
                 median_predicted_offsets_frames=np.median(offsets, axis=0).tolist() if len(truth) else None,
@@ -197,22 +203,42 @@ def event_query_metrics(reference, answers, settings):
                 single_frame_on_positives=int((np.rint(offsets) <= 0).all(axis=1).sum()))
 
 
-def evaluate(model, data, records, directory, max_tokens=4096, *, window_seconds=None):
+def evaluate(model, data, records, directory, max_tokens=4096, *, window_seconds=None,
+             distributed=False, cache_dir=None, prefetch=False, limits=CacheLimits()):
+    """Split whole recordings across replicas, then compute global metrics in manifest order."""
     from predict import generate
     settings = model.frame_heads.settings
     model.eval()
-    rows, pairs = [], []
-    for row in records:
+    rank, size = 0, 1
+    if distributed:
+        import torch.distributed as dist
+        rank, size = dist.get_rank(), dist.get_world_size()
+        paths = [directory]
+        dist.broadcast_object_list(paths, src=0)
+        directory = paths[0]
+    local = []
+    for index in range(rank, len(records), size):
+        row = records[index]
         pred, error = generate(model, data, row['video'], directory/row['id'], max_tokens,
-                               window_seconds=window_seconds)
-        query_metrics = None
+                               window_seconds=window_seconds, cache_dir=cache_dir, prefetch=prefetch, limits=limits)
         if pred is not None:
-            validate_target(pred, row['frames'], settings.stage_mode)
-            answers = read_json(directory/row['id']/'window_answers.json')
-            query_metrics = event_query_metrics(row['target'], answers, settings)
+            validate_target(pred, row['frames'], tasks=settings.tasks)
         pair = (row['target'], pred)
-        pairs.append(pair)
-        rows.append(dict(id=row['id'], error=error, event_queries=query_metrics, **frame_metrics([pair], settings)))
+        metrics = dict(id=row['id'], error=error, **frame_metrics([pair], settings))
+        if settings.events:
+            metrics['event_queries'] = None
+            if pred is not None:
+                answers = read_json(directory/row['id']/'window_answers.json')
+                metrics['event_queries'] = event_query_metrics(row['target'], answers, settings)
+        local.append((index, pred, metrics))
+    if distributed:
+        shards = [None] * size
+        dist.all_gather_object(shards, local)
+        if rank:
+            return None
+        local = sorted(item for shard in shards for item in shard)
+    pairs = [(records[index]['target'], pred) for index, pred, _ in local]
+    rows = [metrics for _, _, metrics in local]
     result = dict(invalid_recordings=sum(r['error'] is not None for r in rows), recordings=rows,
                   **frame_metrics(pairs, settings))
     write_json(directory/'metrics.json', result)
@@ -244,6 +270,7 @@ if __name__ == '__main__':
     evaluator = evaluate if joint else evaluate_legacy
     result = evaluator(model, data, records, args.out, args.max_tokens,
                        window_seconds=prediction_window(args, model))
-    write_json(args.out/'input_config.json', dict(**data.settings(), split=args.split,
+    metadata = model.frame_heads.settings.metadata() if joint else {}
+    write_json(args.out/'input_config.json', dict(**data.settings(), **metadata, split=args.split,
                max_tokens=args.max_tokens, adapter=str(args.adapter.resolve()) if args.adapter else None))
     print(args.out/'metrics.json', result['selection' if joint else 'stage'])

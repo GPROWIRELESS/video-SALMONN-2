@@ -11,7 +11,7 @@ from tempfile import TemporaryDirectory
 
 from evaluate import validation_rank
 from joint_data import OUTPUT, SCHEMA, load_manifest
-from joint_windows import Settings
+from joint_windows import TASK_MODES, Settings
 from timeline import HERE, ROOT, read_json, write_json
 
 
@@ -48,8 +48,10 @@ def search(args, plan):
         checkpoint = Path(read_json(run / 'best.json')['checkpoint'])
         metrics = read_json(checkpoint / 'validation' / 'metrics.json')
         row = dict(trial=index, model=plan['model'], **trial, checkpoint=str(checkpoint),
-                   selection=metrics['selection'], stages=metrics['stages'], event_micro=metrics['event_micro'],
+                   selection=metrics['selection'], stages=metrics['stages'],
                    invalid_recordings=metrics['invalid_recordings'])
+        if 'event_micro' in metrics:
+            row['event_micro'] = metrics['event_micro']
         ranked.append((validation_rank(metrics), row))
         ranked.sort(key=lambda pair: pair[0], reverse=True)
         write_json(directory / 'leaderboard.json', [r for _, r in ranked])
@@ -72,9 +74,11 @@ def main():
     parser.add_argument('--model', choices=('8B', '32B'), default='8B',
                         help='Local Pro checkpoint to start each trial from (default %(default)s)')
     parser.add_argument('--manifest', type=Path, default=OUTPUT/'manifest.json')
-    parser.add_argument('--out', type=Path, default=OUTPUT/'joint_search')
+    parser.add_argument('--out', type=Path)
     parser.add_argument('--test-video', type=Path, default=ROOT.parent/'test'/'test.mp4')
     parser.add_argument('--epochs', type=int, default=10)
+    parser.add_argument('--task-mode', choices=TASK_MODES, default=Settings.task_mode,
+                        help='One task mode per leaderboard so validation scores are comparable')
     parser.add_argument('--stage-mode', nargs='+', choices=('all', 'combined', 'both'), default=['both'])
     parser.add_argument('--fps', nargs='+', type=positive, default=[10.])
     parser.add_argument('--lr', nargs='+', type=positive, default=[2e-5, 5e-5])
@@ -87,12 +91,15 @@ def main():
     for key in ('window_seconds', 'window_step', 'prediction_stride'):
         parser.add_argument('--'+key.replace('_', '-'), nargs='+', type=positive, default=[getattr(Settings, key)])
     parser.add_argument('--ablation', action='store_true',
-                        help='Run A–E using the baseline LR and gradient clip, varying mode, FPS and stride')
+                        help='Vary enabled stage granularity, FPS and stride at baseline LR and gradient clip')
     parser.add_argument('--dry-run', action='store_true', help='Print the grid without starting training')
     args = parser.parse_args()
+    if args.out is None:
+        args.out = OUTPUT / ('joint_search' if args.task_mode == 'joint' else f'{args.task_mode}_search')
+    settings = Settings(task_mode=args.task_mode)
     if args.epochs < 1 or not args.test_video.is_file():
         parser.error('Provide a positive epoch count and an existing --test-video')
-    if any(not 0 <= f < 1 for f in args.event_positive_fraction):
+    if settings.events and any(not 0 <= f < 1 for f in args.event_positive_fraction):
         parser.error('Event positive fractions must be in [0, 1)')
     rows = load_manifest(args.manifest)['recordings']
     if not all(any(r['split'] == split for r in rows) for split in ('train', 'val')):
@@ -100,15 +107,26 @@ def main():
     keys = ('lr', 'grad_clip', 'frame_lr', 'event_frame_lr', 'event_positive_fraction',
             'timing_weight', 'stage_frame_weight', 'event_frame_weight',
             'event_ce_weight', 'fps', 'stage_mode', 'window_seconds', 'window_step', 'prediction_stride')
+    if not settings.events:
+        keys = tuple(k for k in keys if not k.startswith('event_'))
+    if not settings.stages:
+        keys = tuple(k for k in keys if k not in ('stage_mode', 'frame_lr', 'stage_frame_weight'))
     if args.ablation:
         base = {k: getattr(args, k)[0] for k in keys}
-        trials = [dict(base, stage_mode=mode, fps=fps, prediction_stride=stride)
-                  for mode, fps, stride in [('combined', 10., .5), ('all', 10., .5), ('both', 10., .5),
-                                            ('both', 4., .5), ('both', 10., .25)]]
+        trials = []
+        if settings.stages:
+            trials.extend(dict(base, stage_mode=mode, fps=10., prediction_stride=.5)
+                          for mode in ('combined', 'all'))
+            base['stage_mode'] = 'both'
+        trials.extend(dict(base, fps=fps, prediction_stride=stride)
+                      for fps, stride in [(10., .5), (4., .5), (10., .25)])
     else:
         trials = [dict(zip(keys, combo)) for combo in product(*(dict.fromkeys(getattr(args, k)) for k in keys))]
     for trial in trials:
-        Settings(trial['stage_mode'], trial['window_seconds'], trial['window_step'], trial['prediction_stride'])
+        if args.task_mode != 'joint':
+            trial['task_mode'] = args.task_mode
+        Settings(trial.get('stage_mode', 'both'), trial['window_seconds'], trial['window_step'],
+                 trial['prediction_stride'], task_mode=args.task_mode)
     plan = dict(schema_version=SCHEMA, model=args.model, manifest=str(args.manifest.resolve()),
                 manifest_sha256=hashlib.sha256(args.manifest.read_bytes()).hexdigest(),
                 epochs=args.epochs, test_video=str(args.test_video.resolve()), trials=trials)

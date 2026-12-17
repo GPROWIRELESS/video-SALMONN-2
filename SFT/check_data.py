@@ -42,9 +42,10 @@ def check(data, manifest, settings, decode):
         result = dict(id=row['id'], split=row['split'], frames=len(reader), regular_windows=len(regular),
                       supplemental_windows=len(extra), max_tokens=max(x['total_tokens'] for x in stats),
                       questions=sum(x['supervised_tokens'] for x in stats),
-                      stage_differences=list(stage_differences(row['target'])),
                       regular=coverage(row['target'], regular, settings),
                       with_supplements=coverage(row['target'], regular + extra, settings))
+        if len(settings.stages) == 2:
+            result['stage_differences'] = list(stage_differences(row['target']))
         print(row['id'], result['split'], len(regular), '+', len(extra), 'windows,',
               result['max_tokens'], 'max tokens', flush=True)
         report.append(result)

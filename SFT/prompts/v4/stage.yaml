@@ -1,0 +1,14 @@
+system_prompt: You are a helpful assistant.
+user_prompt: >-
+  Track both instruments at each requested global source frame (1-based).
+  {stage_choices}
+stage_choices:
+  all: "All Stage choices: {choices}."
+  combined: "Combined Stage choices: {choices}."
+
+video_frame_prompt: "frames {ids}"
+frame_prompt: "Source frame {frame}:"
+questions:
+  all: "{hand} All Stage?"
+  combined: "{hand} Combined Stage?"
+answer_prompt: "Answer:"
