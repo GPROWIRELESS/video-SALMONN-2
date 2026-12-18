@@ -1,0 +1,9 @@
+# For each hand and stage granularity, use the current query and neighbors on both sides.
+stage_method: vote          # vote, probability (requires full scores), none
+stage_radius_seconds: 1.0   # four neighbors on each side at a stride of 0.25 s
+stage_boundary: midpoint    # midpoint, original, hybrid
+event_radius: 1             # in queries, not seconds
+event_on: 0.5
+event_off: 0.5
+event_boundary: original    # original, midpoint
+event_thresholds: {}        # optional per-class [on, off] pairs

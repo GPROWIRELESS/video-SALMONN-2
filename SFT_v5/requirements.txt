@@ -1,0 +1,11 @@
+# Python 3.11. Use the CUDA build of PyTorch on GPU nodes.
+torch==2.8.0
+torchvision==0.23.0
+transformers==4.57.6
+peft==0.17.1
+accelerate==1.12.0
+liger-kernel==0.6.4
+decord==0.6.0
+numpy==2.4.6
+tensorboard==2.20.0
+PyYAML==6.0.4
