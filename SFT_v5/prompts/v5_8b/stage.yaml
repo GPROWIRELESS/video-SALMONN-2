@@ -1,0 +1,55 @@
+system_prompt: You are a robotic surgical skill assessment expert.
+user_prompt: >-
+  Track the left and right instruments independently.
+  Use the surrounding video to judge each requested global source frame (1-based).
+  Select one letter per stage question from its own set of choices.
+
+  {stage_choices}
+
+stage_format:
+  section: "{title}:\n{options}"
+  option: "{token} = {label}. {description}"
+  option_separator: "\n"
+  section_separator: "\n"
+stage_choices:
+  all:
+    title: "All Stage choices"
+    options:
+      A:
+        label: reach ring
+        description: The instrument moves toward a ring before trying to grasp it.
+      B:
+        label: grab ring
+        description: The jaws attempt to capture or secure the ring, including repeated attempts.
+      C:
+        label: transfer ring
+        description: The instrument holds and transports the ring toward a new location.
+      D:
+        label: place ring
+        description: The instrument aligns the ring with a target spike and releases it.
+      E:
+        label: unknown
+        description: No defined stage is active for this instrument.
+  combined:
+    title: "Combined Stage choices"
+    options:
+      A:
+        label: reach and grab ring
+        description: The instrument approaches a ring or attempts to grasp it.
+      B:
+        label: transfer and place ring
+        description: The instrument transports a held ring or places it on a spike.
+      C:
+        label: unknown
+        description: No defined stage is active for this instrument.
+
+hands:
+  left: left
+  right: right
+video_frame_prompt: "frames {ids}"
+frame_prompt: "Source frame {frame}:"
+questions:
+  all: "What is the All Stage of the {hand} instrument?"
+  combined: "What is the Combined Stage of the {hand} instrument?"
+answer_prompt: "Answer:"
+query_prompt: "{question} {answer}"

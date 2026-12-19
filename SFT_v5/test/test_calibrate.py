@@ -6,12 +6,12 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
 
-from .calibrate import calibrate, main
-from .decode_config import DecodeConfig
-from .joint_data import EVENTS, SCHEMA, SEPARATE_RECORDINGS, interval
-from .joint_windows import Settings
-from .make_folds import make_folds
-from .timeline import TRACKS, UNKNOWN, read_json, write_json
+from ..calibrate import calibrate, main
+from ..decode_config import DecodeConfig
+from ..joint_data import EVENTS, SCHEMA, SEPARATE_RECORDINGS, interval
+from ..joint_windows import Settings
+from ..make_folds import make_folds
+from ..timeline import TRACKS, UNKNOWN, read_json, write_json
 
 
 def record(name, split):

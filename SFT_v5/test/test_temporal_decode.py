@@ -2,11 +2,11 @@
 from copy import deepcopy
 import unittest
 
-from .decode_config import DecodeConfig
-from .joint_data import EVENTS, STAGES, interval
-from .joint_windows import Settings
-from .temporal_decode import assemble
-from .timeline import TRACKS, UNKNOWN
+from ..decode_config import DecodeConfig
+from ..joint_data import EVENTS, STAGES, interval
+from ..joint_windows import Settings
+from ..temporal_decode import assemble
+from ..timeline import TRACKS, UNKNOWN
 
 
 def observations(settings, frames):

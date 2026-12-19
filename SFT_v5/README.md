@@ -29,7 +29,7 @@ P0-1 把每个窗口的模型输出保留下来，用同一份预测比较原解
 ```bash
 bash SFT_v5/run.sh test
 bash SFT_v5/run.sh replay \
-  --source output/joint_sft_v4/v4c1_stage_30fps/checkpoints/epoch-8 \
+  --source output/joint_sft_v5/replay/v4c1_stage_30fps_epoch8 \
   --out output/joint_sft_v5/replay/example_c1 \
   --verify-original --sweep
 ```
@@ -48,8 +48,53 @@ bash SFT_v5/run.sh replay \
 - `stage_boundary` 的 `midpoint` 在相邻标签变化处取查询中点，`original` 复用回归区间融合，`hybrid` 在两侧原始分类与平滑标签一致且两个端点均落在合法间隙时，按置信度融合端点和中点。其他情况回退到中点。
 - Event 按手和事件类别独立计算三点均值，首尾使用实际存在的点。默认 `event_radius=1`，单位为查询点。`event_on` 和 `event_off` 控制进入和保持阈值，默认均为 0.5。`event_thresholds` 支持按类别设置两个值，须满足 `0 < off <= on <= 1`。默认按原始端点融合，`event_boundary=midpoint` 可改为中点分界。允许多种事件重叠。
 - 两个平滑器都会读取后续查询，适用于离线时间线。它们不会跨录像处理。
-- [Stage](prompts/v5/stage.yaml)、[Event](prompts/v5/event.yaml) 和 [Joint](prompts/v5/joint.yaml) 沿用 YAML 模板和 `--prompt-file`。Event 和 Joint 明确要求放置用力过大，环被柱子弹飞才标为 `ring bounce`。正常放置或仅柱子晃动均不满足该条件。
-- 训练保存 `prompt.yaml` 和 `decoder.yaml`。若输出目录名为 `checkpoints`，两个文件放在它的父目录。每轮的 `input_config.json` 保存完整 prompt、SHA-256、解码配置及主模式。历史 checkpoint 按自身快照或随本包保存的旧版模板还原。编辑默认模板不会改变历史回放。
+- Event 和 Joint 明确要求放置用力过大，环被柱子弹飞才标为 `ring bounce`。正常放置或仅柱子晃动均不满足该条件。
+
+### 编辑与核对模型输入
+
+新训练和预览按 `--model` 和 `--task-mode` 选择默认模板。模型默认为 8B。本地 Pro 快照按文本模型配置识别。可用 `--prompt-file` 显式覆盖模板。
+
+| 模型 | Stage | Event | Joint |
+| --- | --- | --- | --- |
+| 8B | [stage.yaml](prompts/v5_8b/stage.yaml) | [event.yaml](prompts/v5_8b/event.yaml) | [joint.yaml](prompts/v5_8b/joint.yaml) |
+| 32B | [stage.yaml](prompts/v5_32b/stage.yaml) | [event.yaml](prompts/v5_32b/event.yaml) | [joint.yaml](prompts/v5_32b/joint.yaml) |
+
+所有任务使用同一套 YAML 加载和校验逻辑。Stage 和 Joint 的 `stage_choices` 列出每组的 `title`、答案符号、`label` 和 `description`。`label` 对应数据集中的固定类别，修改动作定义请编辑 `description`。可以修改答案符号和 `stage_format`。每个答案必须编码成一个非特殊 token，同一组内不能重复。模型按标签对齐类别索引，重排 YAML 条目不会交换训练目标。
+
+Event 和 Joint 将每个事件的 `label`、`description`、`exclude` 和 `question` 放在同一个 `events` 条目中。事件键和 `label` 必须与数据集一致。`event_format` 决定定义和排除条件的显示方式。`{events}` 在窗口开头按数据集顺序展开一次。每个查询帧对每只手分别提问，各事件可同时成立。`event_choices` 定义的 `inactive` 和 `active` 同时用于主提示词和二分类。
+
+`hands` 定义 `{hand}` 的替换文本，默认使用 `left` 和 `right`。Stage 用 `questions` 定义问题，Event 使用各自的 `question`。两者共用 `query_prompt` 和 `answer_prompt`。视觉占位符和对话控制符由模型编码器和 tokenizer 处理。
+
+使用训练时的参数可以先在 CPU 上检查实际输入。以下命令从清单中的第一条训练录像读取首个常规窗口的帧号，跳过像素解码和模型权重加载。
+
+```bash
+bash SFT_v5/run.sh preview --task-mode stage --fps 8 --window-seconds 15 \
+  --window-step 2 --model 8B \
+  --out output/joint_sft_v5/example_preview
+```
+
+新训练和预览均保存三份文件。训练目录名为 `checkpoints` 时，文件保存在父目录。
+
+| 文件 | 内容 |
+| --- | --- |
+| `prompt.yaml` | 完整配置快照 |
+| `prompt_rendered.txt` | 展开答案选项后的系统提示词和主提示词 |
+| `prompt_example.txt` | 通过训练编码器生成并反解的真实窗口输入，包括视觉占位符、帧号和两手问题 |
+
+每轮的 `input_config.json` 保存完整模板、SHA-256、主提示词和解码参数。续训时省略 `--prompt-file`，程序从实验配置恢复。显式传入时必须与实验快照匹配。修改默认模板只影响新实验。历史 V5 快照已经一次性迁移至结构化格式，原来没有动作描述的选项保留空描述。代码不再解析旧格式或自动补写旧提示词。回放 v4 数据请使用已经迁移的 V5 回放目录。
+
+### 继续已有的双卡实验
+
+下列示例各续训一轮，`--epochs` 表示总轮数。仅在确实需要训练时运行。P02a 的已有全量预测仍对应第 4 轮。
+
+```bash
+EPOCHS=4 bash output/joint_sft_v5/v5_0_event_ddp/run.sh --resume
+
+NPROC_PER_NODE=2 bash SFT_v5/run.sh train --resume --epochs 6 \
+  --task-mode stage --fps 8 --window-seconds 15 --window-step 2 \
+  --checkpoint-layers 14 --vision-batch-size 2 --lr-scheduler plateau \
+  --out output/joint_sft_v5/p02a/stage_15s_8fps_retry/checkpoints
+```
 
 ## 训练与推理入口
 
@@ -58,7 +103,7 @@ bash SFT_v5/run.sh replay \
 ```bash
 root=output/joint_sft_v5
 bash SFT_v5/run.sh train --task-mode stage --fps 30 --window-step 2 \
-  --prompt-file SFT_v5/prompts/v5/stage.yaml --decoder-file SFT_v5/decoder.yaml \
+  --model 8B --decoder-file SFT_v5/decoder.yaml \
   --out "$root/stage30/checkpoints"
 
 bash SFT_v5/run.sh evaluate --adapter "$root/stage30/checkpoints/best_stage.json" \

@@ -1,0 +1,70 @@
+system_prompt: You are a robotic surgical skill assessment expert.
+user_prompt: >-
+  Track the left and right instruments independently.
+  Use the surrounding video to judge each requested global source frame (1-based).
+  Answer {active} for each event active at the requested frame and {inactive} otherwise.
+  Multiple events can overlap. Identify the receiving hand before choosing a handover direction.
+  For a handover, use the same direction for both participating instruments.
+
+  {events}
+
+event_choices:
+  inactive: "N"
+  active: "Y"
+event_format:
+  entry: "{label}: {description} Exclude {exclude}."
+  separator: "\n"
+events:
+  drop ring:
+    label: drop ring
+    description: The instrument unintentionally loses a ring it was holding.
+    exclude: controlled release during placement or handover
+    question: "Did the {hand} instrument drop the ring?"
+  handover_l_r:
+    label: handover_l_r
+    description: The left instrument passes the ring to the right instrument.
+    exclude: the reverse direction and contact without a transfer
+    question: "Is the {hand} instrument participating in a left-to-right handover?"
+  handover_r_l:
+    label: handover_r_l
+    description: The right instrument passes the ring to the left instrument.
+    exclude: the reverse direction and contact without a transfer
+    question: "Is the {hand} instrument participating in a right-to-left handover?"
+  PSM out of view:
+    label: PSM out of view
+    description: The instrument tip leaves the camera's field of view.
+    exclude: temporary occlusion by an object within the image
+    question: "Is the {hand} PSM out of view?"
+  PSM hit spikes:
+    label: PSM hit spikes
+    description: The instrument strikes a spike and makes it bend or wobble.
+    exclude: apparent overlap without an impact
+    question: "Does the {hand} PSM make a spike bend or wobble?"
+  PSM hit PSM:
+    label: PSM hit PSM
+    description: The instrument collides with the other instrument.
+    exclude: paths crossing in the image without physical contact
+    question: "Does the {hand} PSM hit the other PSM?"
+  PSM hit ECM:
+    label: PSM hit ECM
+    description: The instrument hits the endoscopic camera.
+    exclude: approaching the camera without contact
+    question: "Does the {hand} PSM hit the ECM?"
+  wrong spikes:
+    label: wrong spikes
+    description: The instrument places the ring on a spike other than the intended target.
+    exclude: passing over another spike on the way to the target
+    question: "Is the {hand} instrument placing the ring on the wrong spike?"
+  ring bounce:
+    label: ring bounce
+    description: Excessive placement force causes the spike to fling the ring away.
+    exclude: normal placement and spike wobble alone
+    question: "Does the spike fling away the ring placed by the {hand} instrument?"
+
+hands:
+  left: left
+  right: right
+video_frame_prompt: "frames {ids}"
+frame_prompt: "Source frame {frame}:"
+answer_prompt: "Answer:"
+query_prompt: "{question} {answer}"

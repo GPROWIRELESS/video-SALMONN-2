@@ -1,10 +1,10 @@
 """CPU-only tests for the P0-1 interval diagnostics."""
 import unittest
 
-from .joint_data import EVENTS, interval
-from .joint_windows import Settings
-from .metrics import event_query_metrics, frame_metrics, validation_rank
-from .timeline import TRACKS, UNKNOWN
+from ..joint_data import EVENTS, interval
+from ..joint_windows import Settings
+from ..metrics import event_query_metrics, frame_metrics, validation_rank
+from ..timeline import TRACKS, UNKNOWN
 
 
 def event_pair(left, right):

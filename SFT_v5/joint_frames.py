@@ -10,7 +10,7 @@ import torch
 from torch import nn
 from torch.nn import functional as F
 
-from .joint_data import STAGES
+from .prompt_loader import answer_tokens
 from .joint_windows import targets
 from .tb_metrics import progress_scalars, write_scalars
 from .timeline import TRACKS
@@ -59,16 +59,21 @@ class FrameQueries:
         self.tokenizer = tokenizer
         items = (*settings.stages, *settings.events)
         self.prompt = settings.prompt_config
-        answer = self.prompt['answer_prompt']
-        self.questions = [tokenizer.encode(f'\n{settings.question(hand, item)} {answer}', add_special_tokens=False)
-                          for hand in TRACKS for item in items]
+        self.questions = []
+        for hand in TRACKS:
+            for item in items:
+                text = self.prompt['query_prompt'].format(question=settings.question(hand, item),
+                                                        answer=self.prompt['answer_prompt'])
+                self.questions.append(tokenizer.encode('\n' + text, add_special_tokens=False))
         self.choices = []
-        options = ['ABCDE'[:len(STAGES[k])] for k in settings.stages] + ['NY'] * len(settings.events)
-        for letters in options:
-            ids = [tokenizer.encode(c, add_special_tokens=False) for c in letters]
+        for tokens in answer_tokens(self.prompt, settings.stages, settings.events):
+            ids = [tokenizer.encode(c, add_special_tokens=False) for c in tokens]
             if any(len(x) != 1 for x in ids):
-                raise ValueError('Every classification answer must be a single token')
-            self.choices.append([x[0] for x in ids])
+                raise ValueError(f'Every classification answer must be a single token: {tokens}')
+            group = [x[0] for x in ids]
+            if len(set(group)) != len(group) or set(group).intersection(tokenizer.all_special_ids):
+                raise ValueError(f'Expected distinct non-special answer tokens: {tokens}')
+            self.choices.append(group)
 
     def encode(self, data, reader, window, decode=True):
         suffix, positions = [], []
@@ -120,7 +125,7 @@ class FrameQueries:
             result[key + '_ce'] = F.cross_entropy(logits[:, :, j].flatten(0, 1), ids.flatten())
 
         if self.settings.events:
-            # Match the decoder's binary N/Y candidate distribution. Weight only Y,
+            # Match the decoder's binary candidate distribution. Weight only positives,
             # then use the weighted CE mean across all event questions in the window.
             yn = logits[:, :, n:, self.choices[n]]
             event_labels = labels[..., n:]

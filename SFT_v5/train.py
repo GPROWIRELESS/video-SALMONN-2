@@ -27,6 +27,7 @@ from .joint_frames import HEAD_FILE, WindowModel, make_optimizer, train_record
 from .joint_windows import (event_training_arguments, settings_from_args, source_spans, training_schedule,
                            window_arguments)
 from .prompt_loader import save_prompt
+from .prompt_preview import save_previews
 from .tb_metrics import epoch_scalars, lr_scalars, record_scalars, training_writer, write_scalars
 from .timeline import read_json, write_json
 from .visual_cache import CacheLimits, FeatureLRU, feature_root
@@ -41,7 +42,6 @@ def arguments():
     tb.add_argument('--tensorboard-dir', type=Path, help='TensorBoard run directory (default: OUT/tensorboard)')
     tb.add_argument('--no-tensorboard', action='store_true', help='Disable TensorBoard event logging')
     parser.add_argument('--out', type=Path, help='Defaults to joint_sft_v5/pro8b or pro32b with a suffix for single tasks')
-    parser.add_argument('--model', default='8B', help='8B, 32B, or a local snapshot')
     parser.add_argument('--fps', type=float, default=10.0)
     parser.add_argument('--resolution', type=int, nargs=2, default=[256, 192])
     parser.add_argument('--lr', type=float, default=2e-5)
@@ -236,6 +236,7 @@ def _train(args, logger, resources):
             run.mkdir(parents=True, exist_ok=False)
             experiment = run.parent if run.name == 'checkpoints' else run
             save_prompt(experiment/'prompt.yaml', settings.prompt_config)
+            save_previews(experiment, settings, data, train_rows[0])
             decoding.temporal.save(experiment/'decoder.yaml')
             write_json(run/'config.json', config)
             if args.link_manifest:

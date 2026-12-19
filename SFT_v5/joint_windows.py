@@ -7,7 +7,7 @@ from pathlib import Path
 import numpy as np
 
 from .joint_data import EVENTS, SCHEMA, STAGES, stage_keys
-from .prompt_loader import PROMPTS, legacy_prompt, load_prompt, prompt_hash, render_prompt, validate_prompt
+from .prompt_loader import default_prompt_path, load_prompt, prompt_hash, render_prompt, validate_prompt
 from .timeline import TRACKS, UNKNOWN
 
 TASK_MODES = ('joint', 'stage', 'event')
@@ -27,7 +27,7 @@ class Settings:
         if self.task_mode not in TASK_MODES:
             raise ValueError('Unknown task mode')
         stage_keys(self.stage_mode)
-        prompt = (load_prompt(PROMPTS / f'{self.task_mode}.yaml') if self.prompt_config is None
+        prompt = (load_prompt(default_prompt_path(self.task_mode)) if self.prompt_config is None
                   else deepcopy(self.prompt_config))
         validate_prompt(prompt, self.stages, self.events)
         object.__setattr__(self, 'prompt_config', prompt)
@@ -54,7 +54,10 @@ class Settings:
         return render_prompt(self.prompt_config, self.stages)
 
     def question(self, hand, item):
-        return self.prompt_config['questions'][item].format(hand=hand)
+        prompt = self.prompt_config
+        question = (prompt['events'][item]['question'] if item in self.events
+                    else prompt['questions'][item])
+        return question.format(hand=prompt['hands'][hand])
 
     def metadata(self):
         return dict(**asdict(self), prompt_sha256=prompt_hash(self.prompt_config),
@@ -65,11 +68,7 @@ class Settings:
 
     @classmethod
     def from_config(cls, config):
-        config = {'task_mode': 'joint', 'event_regression': 'softplus', **config}
         try:
-            if 'prompt_config' not in config and 'prompt_sha256' not in config:
-                config['prompt_config'] = legacy_prompt(config)
-                config['prompt_sha256'] = prompt_hash(config['prompt_config'])
             if not isinstance(config['prompt_config'], dict):
                 raise ValueError('Missing prompt snapshot')
             obj = cls(**{key: config[key] for key in cls.__dataclass_fields__})
@@ -82,7 +81,8 @@ class Settings:
 
 
 def window_arguments(parser):
-    parser.add_argument('--prompt-file', type=Path, help=f'Joint frame YAML (default: {PROMPTS}/<task>.yaml)')
+    parser.add_argument('--model', default='8B', help='8B, 32B, or a local snapshot')
+    parser.add_argument('--prompt-file', type=Path, help='Override the model-specific task YAML for a new run')
     parser.add_argument('--task-mode', choices=TASK_MODES, default=Settings.task_mode,
                         help='Train both tasks (default), stage only, or event only')
     parser.add_argument('--stage-mode', choices=(*STAGES, 'both'), default=Settings.stage_mode,
@@ -100,17 +100,11 @@ def settings_from_args(args, previous=None):
             raise ValueError('Resume requires the original task and stage modes')
         if prompt is not None:
             validate_prompt(prompt, saved.stages, saved.events)
-            if 'prompt_config' in previous:
-                matches = prompt == saved.prompt_config
-            else:
-                # Legacy runs stored the stage options already expanded.
-                expanded = dict(prompt, user_prompt=render_prompt(prompt, saved.stages))
-                expanded.pop('stage_choices', None)
-                expanded['questions'] = {k: prompt['questions'][k] for k in (*saved.stages, *saved.events)}
-                matches = expanded == saved.prompt_config
-            if not matches:
+            if prompt != saved.prompt_config:
                 raise ValueError('Resume requires the original prompt. Use a new run for changed prompts.')
         prompt = saved.prompt_config
+    elif prompt is None:
+        prompt = load_prompt(default_prompt_path(args.task_mode, args.model))
     return Settings(stage_mode, args.window_seconds, args.window_step, args.prediction_stride,
                     task_mode=args.task_mode, prompt_config=prompt)
 

@@ -7,15 +7,15 @@ from unittest.mock import Mock, patch
 
 import torch
 
-from .decode_config import DecodeConfig, Decoding
-from .evaluate import evaluate
-from .joint_data import STAGES, interval
-from .joint_decode import observations
-from .joint_windows import Settings, Window
-from .replay import replay
-from .tb_metrics import epoch_scalars
-from .timeline import TRACKS, UNKNOWN, read_json, write_json
-from .train import save_best
+from ..decode_config import DecodeConfig, Decoding
+from ..evaluate import evaluate
+from ..joint_data import STAGES, interval
+from ..joint_decode import observations
+from ..joint_windows import Settings, Window
+from ..replay import replay
+from ..tb_metrics import epoch_scalars
+from ..timeline import TRACKS, UNKNOWN, read_json, write_json
+from ..train import save_best
 
 
 class PipelineTests(unittest.TestCase):

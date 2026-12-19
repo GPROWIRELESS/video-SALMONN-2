@@ -8,8 +8,9 @@ python_bin=${PYTHON:-.venv/bin/python}
 export OMP_NUM_THREADS=${OMP_NUM_THREADS:-4} OPENBLAS_NUM_THREADS=${OPENBLAS_NUM_THREADS:-1}
 case "$action" in
     prepare_data|make_folds|replay|calibrate|predict|evaluate|train) ;;
-    test) exec "$python_bin" -m unittest discover -s SFT_v5 -t . "$@" ;;
-    *) echo 'Usage: bash SFT_v5/run.sh {prepare_data|make_folds|replay|calibrate|train|evaluate|predict|test} [arguments]'
+    preview) action=prompt_preview ;;
+    test) exec "$python_bin" -m unittest discover -s SFT_v5/test -t . "$@" ;;
+    *) echo 'Usage: bash SFT_v5/run.sh {prepare_data|make_folds|preview|replay|calibrate|train|evaluate|predict|test} [arguments]'
        [[ $action == help || $action == --help ]] && exit 0
        exit 2 ;;
 esac
