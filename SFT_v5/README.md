@@ -113,6 +113,8 @@ bash SFT_v5/run.sh predict --adapter "$root/stage30/checkpoints/best_stage.json"
   --out "$root/stage30/prediction"
 ```
 
+当恰好两张 GPU 可见且输入嵌入与输出权重独立时，`predict` 和独立运行的 `evaluate` 自动启用双卡流水线。单进程预取视频窗口，GPU 0 处理下一窗口的视觉编码和前段语言层时，GPU 1 可继续计算上一窗口的后段语言层和预测头。结果按原窗口顺序写入。首尾窗口及视频读取期间的利用率可能较低。
+
 ## 仅用训练录像校准 Event 阈值
 
 当前工作区已有 [四折清单](../output/joint_sft_v5/folds/)，每折 6 条训练、2 条留出。在新工作区用 `bash SFT_v5/run.sh make_folds --count 4` 生成。每折从相同基础模型独立训练，避免使用看过折内留出视频的适配器。预先固定轮数，示例取第 3 轮。四折预测齐全后再执行校准。

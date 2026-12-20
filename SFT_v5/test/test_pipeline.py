@@ -10,7 +10,7 @@ import torch
 from ..decode_config import DecodeConfig, Decoding
 from ..evaluate import evaluate
 from ..joint_data import STAGES, interval
-from ..joint_decode import observations
+from ..joint_decode import _pipeline_rows, observations
 from ..joint_windows import Settings, Window
 from ..replay import replay
 from ..tb_metrics import epoch_scalars
@@ -46,6 +46,36 @@ class PipelineTests(unittest.TestCase):
         rows = list(observations(self.queries, self.window, self.logits, self.bounds))
         stats = dict(**self.settings.metadata(), video='clip.mp4', frames=20, query_frames=len(rows))
         return rows, stats
+
+    def test_pipeline_overlaps_windows_and_drains_in_order(self):
+        from threading import Event
+        second_started = Event()
+        second = Window(20, 40, (22, 26, 30, 34, 38))
+
+        def hidden(model, data, reader, window, item, io):
+            self.assertIs(window, item)
+            if window is second:
+                second_started.set()
+            return self.logits, self.bounds
+
+        def project(model, window, logits, bounds):
+            self.assertTrue(torch.is_inference_mode_enabled())
+            if window is self.window:
+                self.assertTrue(second_started.wait(5))
+            return logits, bounds
+
+        self.queries.hidden_states = hidden
+        self.queries.project = project
+        schedule = [self.window, second]
+        rows = list(_pipeline_rows(self.model, self.queries, None, None, schedule, iter(schedule), None))
+        expected = [row for w in schedule for row in observations(self.queries, w, self.logits, self.bounds)]
+        self.assertEqual(rows, expected)
+
+    def test_pipeline_reports_last_window_error(self):
+        self.queries.hidden_states = Mock(return_value=(self.logits, self.bounds))
+        self.queries.project = Mock(side_effect=ValueError('invalid window'))
+        with self.assertRaisesRegex(ValueError, 'invalid window'):
+            list(_pipeline_rows(self.model, self.queries, None, None, [self.window], [None], None))
 
     def test_dual_eval_one_pass_and_replay(self):
         run = self.root/'checkpoints'

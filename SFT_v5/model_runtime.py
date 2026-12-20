@@ -59,13 +59,19 @@ def load_model(base, adapter=None, training=False, rank=16, alpha=32, settings=N
     if not torch.cuda.is_available() or not torch.cuda.is_bf16_supported():
         raise RuntimeError('BF16 CUDA GPU required for model execution')
     base = resolve_model(base)
-    layers = read_json(Path(base)/'config.json')['text_config']['num_hidden_layers']
+    config = read_json(Path(base)/'config.json')
+    layers = config['text_config']['num_hidden_layers']
     devices = torch.cuda.device_count()
-    # Keep embeddings, the output head and norm together for the native fused loss.
+    # Training needs the head on the input device. Inference can finish entirely
+    # on the second card while the first card starts the next window.
+    pipeline = (not training and settings is not None and replica_device is None
+                and devices == 2 and layers > 1 and not config.get('tie_word_embeddings', False))
+    output_device = 1 if pipeline else 0
     # Place fewer decoder blocks on GPU 0 to leave room for the visual encoder.
     first = max(1, layers // devices - 3) if devices > 1 else layers
     placement = {'model.visual': 0, 'model.audio': 0, 'model.language_model.embed_tokens': 0,
-                 'model.language_model.norm': 0, 'model.language_model.rotary_emb': 0, 'lm_head': 0}
+                 'model.language_model.norm': output_device, 'model.language_model.rotary_emb': 0,
+                 'lm_head': output_device}
     for i in range(layers):
         gpu = 0 if i < first else 1 + (i-first)*(devices-1)//(layers-first)
         placement[f'model.language_model.layers.{i}'] = gpu
@@ -73,6 +79,8 @@ def load_model(base, adapter=None, training=False, rank=16, alpha=32, settings=N
         placement = {'': replica_device}
     model = Qwen3VLForConditionalGeneration.from_pretrained(
         base, dtype=torch.bfloat16, attn_implementation='sdpa', device_map=placement)
+    if pipeline:
+        model.model.language_model.inference_split = first
     model.requires_grad_(False)
     if adapter:
         model = PeftModel.from_pretrained(model, adapter, is_trainable=training)

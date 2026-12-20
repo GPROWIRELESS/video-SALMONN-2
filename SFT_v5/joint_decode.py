@@ -30,6 +30,29 @@ def observations(queries, window, logits, predicted):
         yield row
 
 
+def _pipeline_rows(model, queries, data, reader, schedule, prepared, io):
+    """CUDA queues the second shard asynchronously. Read its results off the
+    submission thread so CPU synchronization doesn't stall the next window.
+    """
+    from concurrent.futures import ThreadPoolExecutor
+    import torch
+
+    @torch.inference_mode()
+    def finish(window, hidden, positions):
+        outputs = queries.project(model, window, hidden, positions)
+        return list(observations(queries, window, *outputs))
+
+    pending = None
+    with ThreadPoolExecutor(max_workers=1) as worker:
+        for window, item in zip(schedule, prepared, strict=True):
+            hidden, positions = queries.hidden_states(model, data, reader, window, item, io)
+            if pending is not None:
+                yield from pending.result()
+            pending = worker.submit(finish, window, hidden, positions)
+        if pending is not None:
+            yield from pending.result()
+
+
 def collect_queries(model, data, video, *, cache_dir=None, prefetch=False, limits=None):
     import torch
     from .joint_frames import FrameQueries
@@ -40,15 +63,15 @@ def collect_queries(model, data, video, *, cache_dir=None, prefetch=False, limit
     schedule = windows(source_spans(reader), settings)
     queries = FrameQueries(data.tokenizer, settings)
     rows = []
-    with torch.inference_mode():
-        if cache_dir or prefetch:
-            io = WindowIO(queries, data, reader, recording_cache(cache_dir, video), prefetch, limits or CacheLimits())
-            with io.prepare(schedule) as prepared:
-                for w, item in zip(schedule, prepared, strict=True):
-                    rows.extend(observations(queries, w, *queries.forward(model, data, reader, w, item, io)))
+    pipeline = getattr(model.get_base_model().model.language_model, 'inference_split', None) is not None
+    io = WindowIO(queries, data, reader, recording_cache(cache_dir, video),
+                  prefetch or pipeline, limits or CacheLimits())
+    with torch.inference_mode(), io.prepare(schedule) as prepared:
+        if pipeline:
+            rows.extend(_pipeline_rows(model, queries, data, reader, schedule, prepared, io))
         else:
-            for w in schedule:
-                rows.extend(observations(queries, w, *queries.forward(model, data, reader, w)))
+            for w, item in zip(schedule, prepared, strict=True):
+                rows.extend(observations(queries, w, *queries.forward(model, data, reader, w, item, io)))
     stats = dict(**settings.metadata(), decoder='joint_frames', video=str(video), frames=len(reader),
                  sampling_fps=data.fps, windows=len(schedule), query_frames=len(rows))
     return rows, stats

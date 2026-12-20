@@ -93,6 +93,10 @@ class FrameQueries:
         return inputs, positions, stats
 
     def forward(self, model, data, reader, window, prepared=None, io=None):
+        hidden, positions = self.hidden_states(model, data, reader, window, prepared, io)
+        return self.project(model, window, hidden, positions)
+
+    def hidden_states(self, model, data, reader, window, prepared=None, io=None):
         from .model_runtime import gpu_inputs
         if prepared is None:
             inputs, positions, _ = self.encode(data, reader, window)
@@ -111,7 +115,11 @@ class FrameQueries:
                     features = base.model.get_video_features(inputs.pop('pixel_values_videos'), inputs['video_grid_thw'])
                 io.store(prepared.path, features)
             inputs['cached_video_features'] = features
-        hidden = base.model(**inputs, use_cache=False).last_hidden_state[0, positions]
+        return base.model(**inputs, use_cache=False).last_hidden_state, positions
+
+    def project(self, model, window, hidden, positions):
+        base = model.get_base_model()
+        hidden = hidden[0, positions]
         states = hidden.reshape(len(window.queries), len(TRACKS), len(self.choices), -1)
         return base.lm_head(states).float(), model.frame_heads(states, window.queries, window.stop-window.first)
 

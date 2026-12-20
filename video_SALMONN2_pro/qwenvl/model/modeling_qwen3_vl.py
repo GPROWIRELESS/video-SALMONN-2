@@ -858,7 +858,18 @@ class Qwen3VLTextModel(Qwen3VLPreTrainedModel):
         position_embeddings = self.rotary_emb(hidden_states, position_ids)
 
         # decoder layers
+        split = getattr(self, "inference_split", None)
         for layer_idx, decoder_layer in enumerate(self.layers):
+            if layer_idx == split:
+                # Keep shared inputs local to the second shard. Otherwise device
+                # hooks copy them from the first GPU again at every layer.
+                device = decoder_layer.input_layernorm.weight.device
+                hidden_states = hidden_states.to(device)
+                position_embeddings = tuple(x.to(device) for x in position_embeddings)
+                text_position_ids = text_position_ids.to(device)
+                cache_position = cache_position.to(device)
+                if attention_mask is not None:
+                    attention_mask = attention_mask.to(device)
             layer_outputs = decoder_layer(
                 hidden_states,
                 attention_mask=attention_mask,
