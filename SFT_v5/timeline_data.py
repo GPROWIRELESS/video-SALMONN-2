@@ -10,6 +10,18 @@ from transformers import AutoTokenizer, AutoVideoProcessor
 from .timeline import ROOT, read_json
 
 
+def sample_window(reader, start, stop, fps, temporal):
+    """Return V5's zero-based source indices, unpadded count and elapsed time."""
+    if not 0 <= start < stop <= len(reader):
+        raise ValueError(f'Invalid source frame range [{start}, {stop})')
+    frames = stop - start
+    origin = float(reader.get_frame_timestamp(start)[0])
+    duration = float(reader.get_frame_timestamp(stop - 1)[1]) - origin
+    sampled = min(frames, max(min(2, frames), round(duration * fps)))
+    indices = np.linspace(start, stop - 1, sampled, dtype=np.int64)
+    return np.pad(indices, (0, (-sampled) % temporal), mode='edge'), sampled, duration
+
+
 def resolve_model(model):
     if model in ('8B', '32B'):
         cache = ROOT / 'model' / f'models--tsinghua-ee--video-SALMONN-2-Pro-{model}'
@@ -47,18 +59,11 @@ class VideoInput:
 
     def encode_frames(self, reader, start, stop, *, frame_prompts, decode=True, reserve=0):
         """Encode [start, stop) with global frame IDs for joint training and inference."""
-        if not 0 <= start < stop <= len(reader):
-            raise ValueError(f'Invalid source frame range [{start}, {stop})')
         width, height = self.resolution
         frames = stop - start
-        source_fps = float(reader.get_avg_fps())
-        origin = float(reader.get_frame_timestamp(start)[0])
-        duration = float(reader.get_frame_timestamp(stop - 1)[1]) - origin
-        sampled = min(frames, max(min(2, frames), round(duration * self.fps)))
-        indices = np.linspace(start, stop - 1, sampled, dtype=np.int64)
         temporal = self.processor.temporal_patch_size
-        pad = (-sampled) % temporal
-        indices = np.pad(indices, (0, pad), mode='edge')
+        indices, sampled, duration = sample_window(reader, start, stop, self.fps, temporal)
+        source_fps = float(reader.get_avg_fps())
         frame_ids = indices + 1
         grid_h = height // self.processor.patch_size
         grid_w = width // self.processor.patch_size

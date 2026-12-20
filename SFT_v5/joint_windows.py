@@ -80,8 +80,8 @@ class Settings:
         return obj
 
 
-def window_arguments(parser):
-    parser.add_argument('--model', default='8B', help='8B, 32B, or a local snapshot')
+def window_arguments(parser, *, model_help='8B, 32B, or a local snapshot'):
+    parser.add_argument('--model', default='8B', help=model_help)
     parser.add_argument('--prompt-file', type=Path, help='Override the model-specific task YAML for a new run')
     parser.add_argument('--task-mode', choices=TASK_MODES, default=Settings.task_mode,
                         help='Train both tasks (default), stage only, or event only')

@@ -1,23 +1,22 @@
-"""Single-process GPU layer sharding for the local Pro model and language LoRA."""
+"""Model loading for V5. The native runtime needs neither PEFT nor the Pro code."""
 import hashlib
 from pathlib import Path
 import sys
 
 import torch
-from peft import (LoraConfig, PeftModel, get_peft_model, get_peft_model_state_dict,
-                  set_peft_model_state_dict)
-from safetensors.torch import load as load_safetensors
-from .joint_frames import attach_heads
-from .joint_windows import Settings
 
 from .timeline import ROOT, read_json
-from .timeline_data import resolve_model
-
-sys.path.insert(0, str(ROOT / 'video_SALMONN2_pro'))
-from qwenvl.model.modeling_qwen3_vl import Qwen3VLForConditionalGeneration
 
 
 LORA_TARGETS = r'model\.language_model\.layers\.\d+\.self_attn\.(q_proj|k_proj|v_proj)'
+
+
+def load_runtime(backbone, model):
+    """Load a frozen, native multimodal model and its matching processor."""
+    if backbone != 'qwen4':
+        raise ValueError(f'Unsupported native backbone: {backbone}')
+    from .backbones.qwen4 import Qwen4Runtime
+    return Qwen4Runtime.load(model)
 
 
 def init_adapter_info(source, base, rank=16, alpha=32):
@@ -44,6 +43,9 @@ def init_adapter_info(source, base, rank=16, alpha=32):
 
 def initialize_lora(model, info):
     """Copy only PEFT weights into a fresh trainable model, preserving its new task heads."""
+    from peft import get_peft_model_state_dict, set_peft_model_state_dict
+    from safetensors.torch import load as load_safetensors
+
     raw = (Path(info['checkpoint'])/'adapter_model.safetensors').read_bytes()
     if hashlib.sha256(raw).hexdigest() != info['sha256']:
         raise ValueError('Initialization adapter weights changed')
@@ -56,6 +58,16 @@ def initialize_lora(model, info):
 
 def load_model(base, adapter=None, training=False, rank=16, alpha=32, settings=None,
                replica_device=None, checkpoint_layers=None):
+    from peft import LoraConfig, PeftModel, get_peft_model
+    from .joint_frames import attach_heads
+    from .joint_windows import Settings
+    from .timeline_data import resolve_model
+
+    pro = str(ROOT / 'video_SALMONN2_pro')
+    if pro not in sys.path:
+        sys.path.insert(0, pro)
+    from qwenvl.model.modeling_qwen3_vl import Qwen3VLForConditionalGeneration
+
     if not torch.cuda.is_available() or not torch.cuda.is_bf16_supported():
         raise RuntimeError('BF16 CUDA GPU required for model execution')
     base = resolve_model(base)
