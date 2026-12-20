@@ -1,0 +1,274 @@
+run,split,recording,hand,label,start,end,seconds,stage,neighbors,gt_gap,predicted_stage,predicted_gap,best_iou,result
+A,val,recording_20261204T052343810Z_23252_1,left,PSM hit spikes,1794,1822,0.48334,grab ring,reach ring>grab ring>transfer ring,0.50001,grab ring,0.38334,0.0,background
+A,val,recording_20261204T052343810Z_23252_1,left,drop ring,3929,3952,0.40001,place ring,transfer ring>place ring>unknown,0.83335,place ring,0.85001,0.0,background
+A,val,recording_20261204T052343810Z_23252_1,left,handover_l_r,5874,6007,2.23337,transfer ring,grab ring>transfer ring>place ring,3.80007,transfer ring,4.48341,0.8874172185430463,TP
+A,val,recording_20261204T052343810Z_23252_1,left,drop ring,9167,9187,0.35001,transfer ring,grab ring>transfer ring>place ring,3.20006,transfer ring,3.18339,0.0,background
+A,val,recording_20261204T052343810Z_23252_1,left,drop ring,15459,15487,0.48334,transfer ring,grab ring>transfer ring>place ring,1.06669,transfer ring,0.61668,0.0,background
+B,val,recording_20261204T052343810Z_23252_1,left,drop ring,1388,1473,1.43336,reach ring,place ring>reach ring>grab ring,0.16667,place ring,0.68335,0.0,other_class
+B,val,recording_20261204T052343810Z_23252_1,left,drop ring,1628,1702,1.25002,place ring,transfer ring>place ring>reach ring,0.53334,place ring,0.01667,0.6933333333333334,TP
+B,val,recording_20261204T052343810Z_23252_1,left,drop ring,1928,2002,1.25002,place ring,transfer ring>place ring>reach ring,0.65001,place ring,0.98335,0.8026315789473685,TP
+B,val,recording_20261204T052343810Z_23252_1,left,drop ring,3999,4027,0.48334,unknown,place ring>unknown>reach ring,0.38334,unknown,0.36667,0.0,background
+V5raw,val,recording_20261204T052343810Z_23252_1,left,drop ring,1677,1702,0.43334,place ring,transfer ring>place ring>reach ring,0.13334,grab ring,0.38334,0.3448275862068966,low_iou
+V5raw,val,recording_20261204T052343810Z_23252_1,left,drop ring,3944,3967,0.40001,place ring,transfer ring>place ring>unknown,0.58334,place ring,0.60001,0.0,background
+V5raw,val,recording_20261204T052343810Z_23252_1,left,handover_l_r,5844,5962,1.98337,transfer ring,grab ring>transfer ring>place ring,3.18339,transfer ring,3.86673,0.6167664670658682,TP
+V5raw,val,recording_20261204T052343810Z_23252_1,left,handover_l_r,5979,6007,0.48334,transfer ring,grab ring>transfer ring>place ring,4.68341,transfer ring,5.36676,0.19205298013245034,low_iou
+V5raw,val,recording_20261204T052343810Z_23252_1,left,PSM hit spikes,6939,6967,0.48334,grab ring,reach ring>grab ring>transfer ring,0.2,grab ring,0.11667,0.0741687979539642,low_iou
+V5raw,val,recording_20261204T052343810Z_23252_1,left,PSM hit spikes,6984,7027,0.73335,grab ring,reach ring>grab ring>transfer ring,1.06669,grab ring,0.98335,0.11253196930946291,low_iou
+V5raw,val,recording_20261204T052343810Z_23252_1,left,PSM hit spikes,7104,7147,0.73335,grab ring,reach ring>grab ring>transfer ring,2.45004,grab ring,2.98339,0.11253196930946291,low_iou
+V5raw,val,recording_20261204T052343810Z_23252_1,left,PSM hit spikes,7149,7207,0.98335,grab ring,reach ring>grab ring>transfer ring,1.56669,grab ring,2.13337,0.15089514066496162,low_iou
+V5raw,val,recording_20261204T052343810Z_23252_1,left,handover_l_r,9354,9382,0.48334,transfer ring,grab ring>transfer ring>place ring,6.38344,transfer ring,3.6334,0.0,other_class
+V5,val,recording_20261204T052343810Z_23252_1,left,handover_l_r,5844,5977,2.23337,transfer ring,grab ring>transfer ring>place ring,3.30006,transfer ring,3.9834,0.7065868263473054,TP
+V5,val,recording_20261204T052343810Z_23252_1,left,PSM hit spikes,6984,7027,0.73335,grab ring,reach ring>grab ring>transfer ring,1.06669,grab ring,0.98335,0.11253196930946291,low_iou
+V5,val,recording_20261204T052343810Z_23252_1,left,PSM hit spikes,7104,7207,1.73336,grab ring,reach ring>grab ring>transfer ring,1.95003,grab ring,2.51671,0.2659846547314578,low_iou
+A,val,recording_20261204T052343810Z_23252_1,right,drop ring,4494,4522,0.48334,place ring,transfer ring>place ring>unknown,2.35004,place ring,1.88337,0.0,background
+A,val,recording_20261204T052343810Z_23252_1,right,drop ring,4524,4582,0.98335,place ring,transfer ring>place ring>unknown,1.60003,place ring,1.13335,0.0,background
+A,val,recording_20261204T052343810Z_23252_1,right,drop ring,4584,4627,0.73335,place ring,transfer ring>place ring>unknown,0.73335,place ring,0.26667,0.0,background
+A,val,recording_20261204T052343810Z_23252_1,right,handover_l_r,5874,5977,1.73336,unknown,place ring>unknown>transfer ring,1.41669,unknown,7.48346,0.6887417218543046,TP
+A,val,recording_20261204T052343810Z_23252_1,right,PSM hit spikes,10614,10642,0.48334,unknown,transfer ring>unknown>reach ring,9.6335,unknown,12.88356,0.0,other_hand
+A,val,recording_20261204T052343810Z_23252_1,right,PSM hit spikes,10704,10732,0.48334,unknown,transfer ring>unknown>reach ring,8.13347,unknown,11.38353,0.0,other_hand
+B,val,recording_20261204T052343810Z_23252_1,right,drop ring,5034,5062,0.48334,grab ring,reach ring>grab ring>transfer ring,0.1,grab ring,0.13334,0.0,background
+B,val,recording_20261204T052343810Z_23252_1,right,PSM out of view,10494,10522,0.48334,unknown,transfer ring>unknown>reach ring,11.63354,unknown,14.88359,0,opposite_only
+V5raw,val,recording_20261204T052343810Z_23252_1,right,handover_l_r,5874,6007,2.23337,unknown,place ring>unknown>transfer ring,1.16669,unknown,7.73347,0.8874172185430463,TP
+V5,val,recording_20261204T052343810Z_23252_1,right,handover_l_r,5874,6007,2.23337,unknown,place ring>unknown>transfer ring,1.16669,unknown,7.73347,0.8874172185430463,TP
+A,val,recording_20261204T055153422Z_26856_1,left,handover_l_r,3414,3637,3.7334,transfer ring,grab ring>transfer ring>unknown,3.91673,transfer ring,1.01668,0.6397694524495677,TP
+A,val,recording_20261204T055153422Z_26856_1,left,handover_l_r,3654,3697,0.73335,transfer ring,grab ring>transfer ring>unknown,1.41669,unknown,1.48336,0.12753623188405797,low_iou
+A,val,recording_20261204T055153422Z_26856_1,left,handover_l_r,3714,3742,0.48334,transfer ring,grab ring>transfer ring>unknown,0.53334,unknown,2.36671,0.08405797101449275,low_iou
+A,val,recording_20261204T055153422Z_26856_1,left,handover_l_r,5934,6202,4.48341,unknown,place ring>unknown>reach ring,13.6169,transfer ring,1.13335,0.0,reverse
+A,val,recording_20261204T055153422Z_26856_1,left,handover_l_r,6354,6382,0.48334,unknown,place ring>unknown>reach ring,17.81698,unknown,3.86673,0.0,background
+A,val,recording_20261204T055153422Z_26856_1,left,handover_l_r,6414,6502,1.48336,unknown,place ring>unknown>reach ring,16.31695,unknown,4.38341,0.0,reverse
+A,val,recording_20261204T055153422Z_26856_1,left,handover_l_r,6504,6622,1.98337,unknown,place ring>unknown>reach ring,14.56692,unknown,2.63338,0.0,reverse
+A,val,recording_20261204T055153422Z_26856_1,left,handover_l_r,6774,6922,2.48338,unknown,place ring>unknown>reach ring,9.81684,unknown,0.11667,0.0,reverse
+A,val,recording_20261204T055153422Z_26856_1,left,handover_l_r,6924,6967,0.73335,unknown,place ring>unknown>reach ring,8.20014,unknown,1.73336,0.0,reverse
+A,val,recording_20261204T055153422Z_26856_1,left,handover_l_r,7284,7387,1.73336,unknown,place ring>unknown>reach ring,1.70003,unknown,2.73338,0.0,reverse
+A,val,recording_20261204T055153422Z_26856_1,left,handover_l_r,7659,7747,1.48336,unknown,grab ring>unknown>transfer ring,2.46671,grab ring,0.38334,0.0,reverse
+A,val,recording_20261204T055153422Z_26856_1,left,handover_l_r,7794,7897,1.73336,unknown,grab ring>unknown>transfer ring,0.1,transfer ring,1.48336,0.0,reverse
+A,val,recording_20261204T055153422Z_26856_1,left,handover_l_r,7899,7927,0.48334,transfer ring,unknown>transfer ring>place ring,1.03335,transfer ring,2.13337,0.0,background
+A,val,recording_20261204T055153422Z_26856_1,left,handover_l_r,8814,8902,1.48336,transfer ring,grab ring>transfer ring>unknown,0.70001,grab ring,0.88335,0.9101123595505618,TP
+A,val,recording_20261204T055153422Z_26856_1,left,PSM hit PSM,8844,8872,0.48334,transfer ring,grab ring>transfer ring>unknown,0.70001,grab ring,0.88335,0,other_class
+A,val,recording_20261204T055153422Z_26856_1,left,handover_l_r,8904,8947,0.73335,unknown,transfer ring>unknown>reach ring,0.41667,unknown,0.23334,0.0,background
+A,val,recording_20261204T055153422Z_26856_1,left,PSM hit PSM,11499,11527,0.48334,unknown,transfer ring>unknown>reach ring,1.6667,unknown,2.1167,0,background
+A,val,recording_20261204T055153422Z_26856_1,left,PSM hit spikes,16734,16762,0.48334,place ring,transfer ring>place ring>unknown,2.0667,place ring,2.36671,0.0,background
+A,val,recording_20261204T055153422Z_26856_1,left,PSM hit spikes,19194,19222,0.48334,unknown,place ring>unknown>reach ring,7.20013,unknown,4.86675,0.12608695652173912,low_iou
+A,val,recording_20261204T055153422Z_26856_1,left,PSM hit spikes,19374,19402,0.48334,unknown,place ring>unknown>reach ring,10.20018,unknown,7.8668,0.09282700421940929,low_iou
+A,val,recording_20261204T055153422Z_26856_1,left,PSM hit spikes,20679,20707,0.48334,unknown,place ring>unknown>reach ring,18.11698,unknown,19.13367,0.0,other_hand
+A,val,recording_20261204T055153422Z_26856_1,left,PSM hit spikes,24324,24367,0.73335,grab ring,reach ring>grab ring>transfer ring,1.75003,grab ring,5.73343,0.0,background
+A,val,recording_20261204T055153422Z_26856_1,left,PSM hit spikes,26379,26407,0.48334,grab ring,reach ring>grab ring>transfer ring,0.30001,grab ring,0.86668,0.0,background
+A,val,recording_20261204T055153422Z_26856_1,left,PSM hit spikes,26708,26737,0.50001,place ring,transfer ring>place ring>unknown,0.65001,place ring,1.40002,0.0,background
+A,val,recording_20261204T055153422Z_26856_1,left,PSM hit spikes,26739,26767,0.48334,place ring,transfer ring>place ring>unknown,0.13334,place ring,0.88335,0.0,background
+A,val,recording_20261204T055153422Z_26856_1,left,PSM hit spikes,26784,26827,0.73335,unknown,place ring>unknown>-,0.73335,place ring,0.01667,0.18106995884773663,low_iou
+A,val,recording_20261204T055153422Z_26856_1,left,PSM hit spikes,26844,26887,0.73335,unknown,place ring>unknown>-,1.73336,unknown,0.98335,0.18106995884773663,low_iou
+A,val,recording_20261204T055153422Z_26856_1,left,PSM hit spikes,26919,26962,0.73335,unknown,place ring>unknown>-,2.98339,unknown,2.23337,0.18106995884773663,low_iou
+A,val,recording_20261204T055153422Z_26856_1,left,PSM hit spikes,26964,26992,0.48334,unknown,place ring>unknown>-,3.61673,unknown,2.86672,0.11934156378600823,low_iou
+A,val,recording_20261204T055153422Z_26856_1,left,PSM hit spikes,27233,27261,0.48334,unknown,place ring>unknown>-,8.10014,unknown,7.35013,0.0,background
+A,val,recording_20261204T055153422Z_26856_1,left,PSM hit spikes,27294,27321,0.46667,unknown,place ring>unknown>-,9.10016,unknown,8.35015,0.0,background
+A,val,recording_20261204T055153422Z_26856_1,left,PSM hit spikes,28568,28626,0.98335,unknown,place ring>unknown>-,30.60053,unknown,29.85052,0.0,background
+A,val,recording_20261204T055153422Z_26856_1,left,PSM hit spikes,28628,28656,0.48334,unknown,place ring>unknown>-,31.35054,unknown,30.60053,0.0,background
+A,val,recording_20261204T055153422Z_26856_1,left,PSM hit spikes,28823,28881,0.98335,unknown,place ring>unknown>-,34.85061,unknown,34.10059,0.0,background
+A,val,recording_20261204T055153422Z_26856_1,left,PSM hit spikes,28883,28941,0.98335,unknown,place ring>unknown>-,35.85062,unknown,35.10061,0.0,background
+A,val,recording_20261204T055153422Z_26856_1,left,PSM hit spikes,29003,29031,0.48334,unknown,place ring>unknown>-,37.60065,unknown,36.85064,0.0,background
+B,val,recording_20261204T055153422Z_26856_1,left,handover_l_r,3429,3472,0.73335,transfer ring,grab ring>transfer ring>unknown,3.48339,transfer ring,2.26671,0.12753623188405797,low_iou
+B,val,recording_20261204T055153422Z_26856_1,left,handover_l_r,3474,3517,0.73335,transfer ring,grab ring>transfer ring>unknown,4.23341,transfer ring,1.51669,0.12753623188405797,low_iou
+B,val,recording_20261204T055153422Z_26856_1,left,PSM hit PSM,3474,3502,0.48334,transfer ring,grab ring>transfer ring>unknown,4.11674,transfer ring,1.63336,0,other_class
+B,val,recording_20261204T055153422Z_26856_1,left,handover_l_r,3534,3577,0.73335,transfer ring,grab ring>transfer ring>unknown,3.41673,transfer ring,0.51668,0.12753623188405797,low_iou
+B,val,recording_20261204T055153422Z_26856_1,left,handover_l_r,3594,3667,1.23335,transfer ring,grab ring>transfer ring>unknown,2.1667,unknown,0.73335,0.2144927536231884,low_iou
+B,val,recording_20261204T055153422Z_26856_1,left,handover_l_r,3714,3742,0.48334,transfer ring,grab ring>transfer ring>unknown,0.53334,unknown,2.36671,0.08405797101449275,low_iou
+B,val,recording_20261204T055153422Z_26856_1,left,PSM hit spikes,5098,5122,0.41667,place ring,transfer ring>place ring>unknown,0.36667,place ring,2.35004,0.0,background
+B,val,recording_20261204T055153422Z_26856_1,left,handover_l_r,5963,6067,1.75003,unknown,place ring>unknown>reach ring,12.73355,transfer ring,0.48334,0.0,reverse
+B,val,recording_20261204T055153422Z_26856_1,left,handover_l_r,6069,6217,2.48338,unknown,place ring>unknown>reach ring,14.86693,unknown,0.11667,0.0,reverse
+B,val,recording_20261204T055153422Z_26856_1,left,handover_l_r,6459,6517,0.98335,unknown,place ring>unknown>reach ring,15.81694,unknown,3.8834,0.0,reverse
+B,val,recording_20261204T055153422Z_26856_1,left,handover_l_r,6519,6562,0.73335,unknown,place ring>unknown>reach ring,14.95026,unknown,3.01672,0.0,reverse
+B,val,recording_20261204T055153422Z_26856_1,left,handover_l_r,6849,6877,0.48334,unknown,place ring>unknown>reach ring,9.56683,unknown,0.36667,0.0,reverse
+B,val,recording_20261204T055153422Z_26856_1,left,handover_l_r,6879,6907,0.48334,unknown,place ring>unknown>reach ring,9.06682,unknown,0.86668,0.0,reverse
+B,val,recording_20261204T055153422Z_26856_1,left,handover_l_r,6909,6937,0.48334,unknown,place ring>unknown>reach ring,8.56682,unknown,1.36669,0.0,reverse
+B,val,recording_20261204T055153422Z_26856_1,left,handover_l_r,6954,7012,0.98335,unknown,place ring>unknown>reach ring,7.5668,unknown,1.63336,0.0,reverse
+B,val,recording_20261204T055153422Z_26856_1,left,handover_l_r,7246,7415,2.83338,unknown,place ring>unknown>reach ring,1.78336,unknown,2.65005,0.0,reverse
+B,val,recording_20261204T055153422Z_26856_1,left,handover_l_r,7794,7822,0.48334,unknown,grab ring>unknown>transfer ring,0.71668,transfer ring,0.86668,0.0,reverse
+B,val,recording_20261204T055153422Z_26856_1,left,handover_r_l,9654,9682,0.48334,unknown,transfer ring>unknown>reach ring,0.43334,unknown,3.38339,0.0,opposite_only
+B,val,recording_20261204T055153422Z_26856_1,left,handover_r_l,9714,9742,0.48334,reach ring,unknown>reach ring>grab ring,0.56668,unknown,2.38337,0.0,background
+B,val,recording_20261204T055153422Z_26856_1,left,handover_r_l,9954,9982,0.48334,reach ring,unknown>reach ring>grab ring,2.83338,grab ring,0.86668,0.0,other_class
+B,val,recording_20261204T055153422Z_26856_1,left,PSM hit PSM,13734,13762,0.48334,grab ring,reach ring>grab ring>unknown,5.16676,grab ring,3.13339,0,other_class
+B,val,recording_20261204T055153422Z_26856_1,left,PSM hit PSM,13808,13973,2.76671,grab ring,reach ring>grab ring>unknown,2.80005,grab ring,0.76668,0,other_class
+B,val,recording_20261204T055153422Z_26856_1,left,handover_r_l,15054,15082,0.48334,unknown,grab ring>unknown>transfer ring,5.58343,unknown,18.86699,0.10583941605839416,low_iou
+B,val,recording_20261204T055153422Z_26856_1,left,PSM hit PSM,15054,15082,0.48334,unknown,grab ring>unknown>transfer ring,5.58343,unknown,18.86699,0,other_class
+B,val,recording_20261204T055153422Z_26856_1,left,handover_r_l,15114,15142,0.48334,unknown,grab ring>unknown>transfer ring,6.58345,unknown,19.86701,0.10583941605839416,low_iou
+B,val,recording_20261204T055153422Z_26856_1,left,PSM hit PSM,15114,15142,0.48334,unknown,grab ring>unknown>transfer ring,6.58345,unknown,19.86701,0,other_class
+B,val,recording_20261204T055153422Z_26856_1,left,PSM hit PSM,15144,15187,0.73335,unknown,grab ring>unknown>transfer ring,7.20013,unknown,20.48369,0,other_class
+B,val,recording_20261204T055153422Z_26856_1,left,handover_r_l,17934,17962,0.48334,unknown,place ring>unknown>reach ring,3.66673,unknown,1.38336,0.0,background
+B,val,recording_20261204T055153422Z_26856_1,left,handover_r_l,19014,19042,0.48334,unknown,place ring>unknown>reach ring,4.20007,unknown,1.8667,0.0,opposite_only
+B,val,recording_20261204T055153422Z_26856_1,left,handover_r_l,23874,23902,0.48334,reach ring,unknown>reach ring>grab ring,0.60001,unknown,0.13334,0.0,background
+B,val,recording_20261204T055153422Z_26856_1,left,handover_r_l,24294,24322,0.48334,grab ring,reach ring>grab ring>transfer ring,1.13335,grab ring,5.11676,0.0,background
+B,val,recording_20261204T055153422Z_26856_1,left,handover_r_l,24594,24622,0.48334,grab ring,reach ring>grab ring>transfer ring,6.13344,grab ring,8.63348,0.0,background
+V5raw,val,recording_20261204T055153422Z_26856_1,left,handover_l_r,2559,2647,1.48336,transfer ring,grab ring>transfer ring>place ring,0.35001,transfer ring,0.11667,0.0,background
+V5raw,val,recording_20261204T055153422Z_26856_1,left,handover_l_r,2679,2707,0.48334,place ring,transfer ring>place ring>unknown,0.75001,transfer ring,0.38334,0.0,background
+V5raw,val,recording_20261204T055153422Z_26856_1,left,drop ring,2739,2767,0.48334,place ring,transfer ring>place ring>unknown,1.75003,place ring,0.61668,0.0,background
+V5raw,val,recording_20261204T055153422Z_26856_1,left,handover_l_r,3354,3442,1.48336,transfer ring,grab ring>transfer ring>unknown,2.61671,transfer ring,2.86672,0.06633906633906633,low_iou
+V5raw,val,recording_20261204T055153422Z_26856_1,left,handover_l_r,3444,3607,2.73338,transfer ring,grab ring>transfer ring>unknown,3.91673,transfer ring,1.01668,0.4753623188405797,low_iou
+V5raw,val,recording_20261204T055153422Z_26856_1,left,drop ring,5154,5182,0.48334,place ring,transfer ring>place ring>unknown,1.33336,place ring,1.38336,0.0,background
+V5raw,val,recording_20261204T055153422Z_26856_1,left,handover_l_r,5948,6172,3.75007,unknown,place ring>unknown>reach ring,13.48357,transfer ring,1.23335,0.0,reverse
+V5raw,val,recording_20261204T055153422Z_26856_1,left,handover_l_r,6534,6562,0.48334,unknown,place ring>unknown>reach ring,14.81692,unknown,2.88338,0.0,reverse
+V5raw,val,recording_20261204T055153422Z_26856_1,left,handover_l_r,6954,7042,1.48336,unknown,place ring>unknown>reach ring,7.31679,unknown,1.38336,0.0,reverse
+V5raw,val,recording_20261204T055153422Z_26856_1,left,handover_l_r,7314,7417,1.73336,unknown,place ring>unknown>reach ring,1.20002,unknown,3.23339,0.0,reverse
+V5raw,val,recording_20261204T055153422Z_26856_1,left,handover_l_r,7434,7462,0.48334,reach ring,unknown>reach ring>grab ring,0.18334,unknown,1.88337,0.0,reverse
+V5raw,val,recording_20261204T055153422Z_26856_1,left,handover_l_r,7794,7837,0.73335,unknown,grab ring>unknown>transfer ring,0.60001,transfer ring,0.98335,0.0,reverse
+V5raw,val,recording_20261204T055153422Z_26856_1,left,handover_l_r,7854,7882,0.48334,transfer ring,unknown>transfer ring>place ring,0.28334,transfer ring,1.8667,0.0,background
+V5raw,val,recording_20261204T055153422Z_26856_1,left,handover_l_r,7899,7927,0.48334,transfer ring,unknown>transfer ring>place ring,1.03335,transfer ring,2.13337,0.0,background
+V5raw,val,recording_20261204T055153422Z_26856_1,left,ring bounce,8199,8227,0.48334,place ring,transfer ring>place ring>unknown,2.1667,place ring,2.38337,0,background
+V5raw,val,recording_20261204T055153422Z_26856_1,left,drop ring,8214,8242,0.48334,place ring,transfer ring>place ring>unknown,1.9167,place ring,2.13337,0.0,background
+V5raw,val,recording_20261204T055153422Z_26856_1,left,PSM hit spikes,13029,13087,0.98335,place ring,transfer ring>place ring>unknown,1.80003,unknown,1.11669,0.30412371134020616,low_iou
+V5raw,val,recording_20261204T055153422Z_26856_1,left,PSM hit spikes,13089,13132,0.73335,place ring,transfer ring>place ring>unknown,0.93335,unknown,1.7667,0.1724137931034483,low_iou
+V5raw,val,recording_20261204T055153422Z_26856_1,left,drop ring,13634,13657,0.40001,grab ring,reach ring>grab ring>unknown,6.88345,grab ring,1.90003,0.0,other_class
+V5raw,val,recording_20261204T055153422Z_26856_1,left,handover_l_r,15714,15742,0.48334,unknown,grab ring>unknown>transfer ring,12.06688,unknown,11.88354,0.0,reverse
+V5raw,val,recording_20261204T055153422Z_26856_1,left,handover_l_r,16074,16102,0.48334,unknown,grab ring>unknown>transfer ring,6.06677,unknown,5.88344,0.0,reverse
+V5raw,val,recording_20261204T055153422Z_26856_1,left,handover_l_r,16314,16342,0.48334,unknown,grab ring>unknown>transfer ring,2.0667,unknown,1.88337,0.0,reverse
+V5raw,val,recording_20261204T055153422Z_26856_1,left,PSM hit spikes,18789,18817,0.48334,unknown,place ring>unknown>reach ring,0.45001,unknown,1.11669,0.0,background
+V5raw,val,recording_20261204T055153422Z_26856_1,left,PSM hit spikes,26766,26827,1.03335,unknown,place ring>unknown>-,0.58334,place ring,0.16667,0.17307692307692307,low_iou
+V5raw,val,recording_20261204T055153422Z_26856_1,left,PSM hit spikes,26829,26887,0.98335,unknown,place ring>unknown>-,1.61669,unknown,0.86668,0.24279835390946503,low_iou
+V5raw,val,recording_20261204T055153422Z_26856_1,left,PSM hit spikes,26919,26962,0.73335,unknown,place ring>unknown>-,2.98339,unknown,2.23337,0.18106995884773663,low_iou
+V5,val,recording_20261204T055153422Z_26856_1,left,handover_l_r,2559,2662,1.73336,transfer ring,grab ring>transfer ring>place ring,0.46667,transfer ring,0.23334,0.0,background
+V5,val,recording_20261204T055153422Z_26856_1,left,handover_l_r,2664,2692,0.48334,place ring,transfer ring>place ring>unknown,0.50001,transfer ring,0.63334,0.0,background
+V5,val,recording_20261204T055153422Z_26856_1,left,handover_l_r,3354,3607,4.23341,transfer ring,grab ring>transfer ring>unknown,3.9834,transfer ring,1.7667,0.47174447174447176,low_iou
+V5,val,recording_20261204T055153422Z_26856_1,left,handover_l_r,5948,6172,3.75007,unknown,place ring>unknown>reach ring,13.48357,transfer ring,1.23335,0.0,reverse
+V5,val,recording_20261204T055153422Z_26856_1,left,handover_l_r,6969,7042,1.23335,unknown,place ring>unknown>reach ring,7.20013,unknown,1.26669,0.0,reverse
+V5,val,recording_20261204T055153422Z_26856_1,left,handover_l_r,7314,7417,1.73336,unknown,place ring>unknown>reach ring,1.20002,unknown,3.23339,0.0,reverse
+V5,val,recording_20261204T055153422Z_26856_1,left,handover_l_r,7854,7897,0.73335,transfer ring,unknown>transfer ring>place ring,0.40001,transfer ring,1.98337,0.0,background
+V5,val,recording_20261204T055153422Z_26856_1,left,PSM hit spikes,13044,13132,1.48336,place ring,transfer ring>place ring>unknown,1.30002,unknown,1.61669,0.39408866995073893,low_iou
+V5,val,recording_20261204T055153422Z_26856_1,left,PSM hit spikes,26768,26842,1.25002,unknown,place ring>unknown>-,0.73335,place ring,0.01667,0.23255813953488372,low_iou
+V5,val,recording_20261204T055153422Z_26856_1,left,PSM hit spikes,26844,26887,0.73335,unknown,place ring>unknown>-,1.73336,unknown,0.98335,0.18106995884773663,low_iou
+V5,val,recording_20261204T055153422Z_26856_1,left,PSM hit spikes,26904,26962,0.98335,unknown,place ring>unknown>-,2.86672,unknown,2.1167,0.24279835390946503,low_iou
+A,val,recording_20261204T055153422Z_26856_1,right,handover_l_r,3414,3652,3.9834,unknown,->unknown>transfer ring,3.7834,unknown,1.38336,0.6829971181556196,TP
+A,val,recording_20261204T055153422Z_26856_1,right,handover_l_r,3654,3697,0.73335,unknown,->unknown>transfer ring,1.41669,transfer ring,0.98335,0.12753623188405797,low_iou
+A,val,recording_20261204T055153422Z_26856_1,right,drop ring,3759,3787,0.48334,transfer ring,unknown>transfer ring>place ring,0.21667,transfer ring,1.63336,0.0,other_class
+A,val,recording_20261204T055153422Z_26856_1,right,handover_l_r,5934,6172,3.9834,transfer ring,grab ring>transfer ring>reach ring,3.85007,unknown,0.13334,0.0,reverse
+A,val,recording_20261204T055153422Z_26856_1,right,handover_l_r,6174,6202,0.48334,transfer ring,grab ring>transfer ring>reach ring,1.83337,transfer ring,1.88337,0.0,reverse
+A,val,recording_20261204T055153422Z_26856_1,right,handover_l_r,6354,6382,0.48334,reach ring,transfer ring>reach ring>grab ring,0.03333,grab ring,0.13334,0.0,background
+A,val,recording_20261204T055153422Z_26856_1,right,handover_l_r,6414,6442,0.48334,transfer ring,grab ring>transfer ring>reach ring,0.68335,transfer ring,0.86668,0.0,reverse
+A,val,recording_20261204T055153422Z_26856_1,right,handover_l_r,6534,6622,1.48336,reach ring,transfer ring>reach ring>grab ring,0.21667,grab ring,0.61668,0.0,reverse
+A,val,recording_20261204T055153422Z_26856_1,right,handover_l_r,6774,6907,2.23337,transfer ring,grab ring>transfer ring>unknown,3.48339,unknown,0.01667,0.0,reverse
+A,val,recording_20261204T055153422Z_26856_1,right,handover_l_r,6909,6937,0.48334,transfer ring,grab ring>transfer ring>unknown,4.86675,transfer ring,1.36669,0.0,reverse
+A,val,recording_20261204T055153422Z_26856_1,right,handover_l_r,7254,7386,2.21671,transfer ring,grab ring>transfer ring>unknown,1.95003,transfer ring,1.7667,0.0,reverse
+A,val,recording_20261204T055153422Z_26856_1,right,handover_l_r,7614,7657,0.73335,transfer ring,grab ring>transfer ring>reach ring,0.80001,grab ring,1.73336,0.0,reverse
+A,val,recording_20261204T055153422Z_26856_1,right,handover_l_r,7674,7717,0.73335,transfer ring,grab ring>transfer ring>reach ring,0.21667,grab ring,1.26669,0.0,reverse
+A,val,recording_20261204T055153422Z_26856_1,right,handover_l_r,7794,7882,1.48336,transfer ring,grab ring>transfer ring>unknown,0.21667,unknown,1.11669,0.0,reverse
+A,val,recording_20261204T055153422Z_26856_1,right,handover_l_r,8814,8902,1.48336,unknown,transfer ring>unknown>transfer ring,0.70001,unknown,0.38334,0.9101123595505618,TP
+A,val,recording_20261204T055153422Z_26856_1,right,drop ring,8978,9053,1.26669,transfer ring,unknown>transfer ring>reach ring,0.58334,transfer ring,2.23337,0.6052631578947368,TP
+A,val,recording_20261204T055153422Z_26856_1,right,drop ring,11379,11407,0.48334,unknown,place ring>unknown>reach ring,0.33334,unknown,0.38334,0.0,other_hand
+A,val,recording_20261204T055153422Z_26856_1,right,PSM hit PSM,15519,15547,0.48334,transfer ring,grab ring>transfer ring>reach ring,0.70001,unknown,0.88335,0,other_class
+A,val,recording_20261204T055153422Z_26856_1,right,drop ring,16044,16087,0.73335,transfer ring,grab ring>transfer ring>reach ring,0.71668,grab ring,3.7334,0.3076923076923077,low_iou
+A,val,recording_20261204T055153422Z_26856_1,right,PSM hit ECM,17889,17917,0.48334,transfer ring,grab ring>transfer ring>reach ring,1.05002,unknown,17.88364,0.0,background
+A,val,recording_20261204T055153422Z_26856_1,right,PSM hit spikes,18939,18967,0.48334,unknown,reach ring>unknown>reach ring,7.43346,unknown,0.38334,0.0,other_class
+A,val,recording_20261204T055153422Z_26856_1,right,PSM hit spikes,19014,19042,0.48334,unknown,reach ring>unknown>reach ring,6.18344,grab ring,0.86668,0.15591397849462366,low_iou
+A,val,recording_20261204T055153422Z_26856_1,right,PSM hit spikes,19854,19882,0.48334,grab ring,reach ring>grab ring>transfer ring,1.26669,grab ring,2.38337,0.3918918918918919,low_iou
+A,val,recording_20261204T055153422Z_26856_1,right,PSM hit spikes,19884,19942,0.98335,grab ring,reach ring>grab ring>transfer ring,0.51668,grab ring,1.63336,0.4,low_iou
+A,val,recording_20261204T055153422Z_26856_1,right,PSM hit spikes,20244,20287,0.73335,place ring,transfer ring>place ring>reach ring,3.10005,grab ring,0.51668,0.0,background
+A,val,recording_20261204T055153422Z_26856_1,right,PSM hit spikes,20289,20317,0.48334,place ring,transfer ring>place ring>reach ring,3.7334,transfer ring,0.11667,0.0,background
+A,val,recording_20261204T055153422Z_26856_1,right,PSM hit spikes,20349,20407,0.98335,place ring,transfer ring>place ring>reach ring,4.26674,transfer ring,0.63334,0.0,background
+A,val,recording_20261204T055153422Z_26856_1,right,PSM hit spikes,20514,20572,0.98335,place ring,transfer ring>place ring>reach ring,1.51669,grab ring,0.11667,0.0,other_class
+A,val,recording_20261204T055153422Z_26856_1,right,drop ring,20544,20587,0.73335,place ring,transfer ring>place ring>reach ring,1.15002,grab ring,0.48334,0.17582417582417584,low_iou
+A,val,recording_20261204T055153422Z_26856_1,right,PSM hit spikes,20634,20662,0.48334,reach ring,place ring>reach ring>grab ring,0.23334,grab ring,1.8667,0.0,other_class
+A,val,recording_20261204T055153422Z_26856_1,right,PSM hit spikes,20814,20842,0.48334,grab ring,reach ring>grab ring>transfer ring,1.51669,grab ring,3.8834,0.07591623036649214,low_iou
+A,val,recording_20261204T055153422Z_26856_1,right,PSM hit spikes,20904,20932,0.48334,grab ring,reach ring>grab ring>transfer ring,2.21671,grab ring,2.38337,0.07591623036649214,low_iou
+A,val,recording_20261204T055153422Z_26856_1,right,PSM hit spikes,20934,21007,1.23335,grab ring,reach ring>grab ring>transfer ring,1.35002,grab ring,1.51669,0.193717277486911,low_iou
+A,val,recording_20261204T055153422Z_26856_1,right,PSM hit spikes,21024,21067,0.73335,grab ring,reach ring>grab ring>transfer ring,0.1,grab ring,0.26667,0.07035175879396985,low_iou
+A,val,recording_20261204T055153422Z_26856_1,right,drop ring,21189,21230,0.70001,place ring,transfer ring>place ring>unknown,1.26669,place ring,1.7167,0.0,background
+A,val,recording_20261204T055153422Z_26856_1,right,PSM hit spikes,27744,27802,0.98335,place ring,transfer ring>place ring>unknown,0.21667,place ring,0.86668,0.0,background
+A,val,recording_20261204T055153422Z_26856_1,right,PSM hit spikes,27818,27982,2.75005,place ring,transfer ring>place ring>unknown,0.48334,place ring,1.26669,0.21818181818181817,low_iou
+A,val,recording_20261204T055153422Z_26856_1,right,PSM hit spikes,28149,28206,0.96668,unknown,place ring>unknown>reach ring,4.13341,reach ring,1.85003,0.0,background
+A,val,recording_20261204T055153422Z_26856_1,right,PSM hit spikes,28329,28387,0.98335,unknown,place ring>unknown>reach ring,4.01674,reach ring,4.86675,0.0,background
+A,val,recording_20261204T055153422Z_26856_1,right,PSM hit spikes,28494,28521,0.46667,unknown,place ring>unknown>reach ring,1.53336,reach ring,4.38341,0.0,background
+A,val,recording_20261204T055153422Z_26856_1,right,PSM hit spikes,28523,28551,0.48334,unknown,place ring>unknown>reach ring,1.03335,reach ring,3.8834,0.0,background
+A,val,recording_20261204T055153422Z_26856_1,right,PSM hit spikes,28553,28642,1.50003,unknown,place ring>unknown>reach ring,0.03333,reach ring,2.88338,0.0,background
+A,val,recording_20261204T055153422Z_26856_1,right,PSM hit spikes,28703,28731,0.48334,grab ring,reach ring>grab ring>transfer ring,0.91668,reach ring,0.88335,0.0,background
+A,val,recording_20261204T055153422Z_26856_1,right,PSM hit spikes,28763,28807,0.75001,grab ring,reach ring>grab ring>transfer ring,0.63334,grab ring,0.25,0.0,background
+A,val,recording_20261204T055153422Z_26856_1,right,PSM hit spikes,28823,28866,0.73335,transfer ring,grab ring>transfer ring>place ring,0.35001,grab ring,1.23335,0.0,background
+A,val,recording_20261204T055153422Z_26856_1,right,PSM hit spikes,28943,28971,0.48334,place ring,transfer ring>place ring>unknown,0.70001,place ring,0.36667,0.0,background
+A,val,recording_20261204T055153422Z_26856_1,right,PSM hit spikes,29003,29046,0.73335,place ring,transfer ring>place ring>unknown,1.8167,place ring,1.26669,0.0,background
+A,val,recording_20261204T055153422Z_26856_1,right,PSM hit spikes,29048,29106,0.98335,place ring,transfer ring>place ring>unknown,2.70005,place ring,0.38334,0.0,other_class
+A,val,recording_20261204T055153422Z_26856_1,right,PSM hit spikes,29123,29166,0.73335,place ring,transfer ring>place ring>unknown,2.30004,reach ring,0.48334,0.0,other_class
+A,val,recording_20261204T055153422Z_26856_1,right,PSM hit spikes,29183,29241,0.98335,place ring,transfer ring>place ring>unknown,1.16669,reach ring,0.63334,0.0,other_class
+A,val,recording_20261204T055153422Z_26856_1,right,PSM hit spikes,29243,29271,0.48334,place ring,transfer ring>place ring>unknown,0.41667,unknown,0.11667,0.0,other_class
+B,val,recording_20261204T055153422Z_26856_1,right,handover_l_r,3474,3664,3.18339,unknown,->unknown>transfer ring,3.18339,unknown,0.78335,0.553623188405797,TP
+B,val,recording_20261204T055153422Z_26856_1,right,handover_l_r,5975,6007,0.55001,transfer ring,grab ring>transfer ring>reach ring,2.81672,transfer ring,0.41667,0.0,reverse
+B,val,recording_20261204T055153422Z_26856_1,right,handover_l_r,6069,6202,2.23337,transfer ring,grab ring>transfer ring>reach ring,2.71671,transfer ring,1.23335,0.0,reverse
+B,val,recording_20261204T055153422Z_26856_1,right,handover_l_r,6472,6502,0.51668,transfer ring,grab ring>transfer ring>reach ring,1.06669,transfer ring,0.90002,0.0,reverse
+B,val,recording_20261204T055153422Z_26856_1,right,handover_l_r,6534,6562,0.48334,transfer ring,grab ring>transfer ring>reach ring,0.05,grab ring,0.11667,0.0,reverse
+B,val,recording_20261204T055153422Z_26856_1,right,handover_l_r,6833,6847,0.25,transfer ring,grab ring>transfer ring>unknown,3.48339,unknown,0.01667,0.0,reverse
+B,val,recording_20261204T055153422Z_26856_1,right,handover_l_r,6864,6937,1.23335,transfer ring,grab ring>transfer ring>unknown,4.48341,transfer ring,0.98335,0.0,reverse
+B,val,recording_20261204T055153422Z_26856_1,right,handover_l_r,6954,7027,1.23335,transfer ring,grab ring>transfer ring>unknown,5.98344,transfer ring,1.26669,0.0,reverse
+B,val,recording_20261204T055153422Z_26856_1,right,handover_l_r,7029,7087,0.98335,transfer ring,grab ring>transfer ring>unknown,6.31678,transfer ring,0.13334,0.0,reverse
+B,val,recording_20261204T055153422Z_26856_1,right,handover_l_r,7208,7388,3.01672,transfer ring,grab ring>transfer ring>unknown,2.31671,transfer ring,1.8667,0.0,reverse
+B,val,recording_20261204T055153422Z_26856_1,right,PSM hit PSM,13794,13813,0.33334,unknown,grab ring>unknown>reach ring,2.98339,unknown,3.46673,0,other_class
+B,val,recording_20261204T055153422Z_26856_1,right,PSM hit PSM,13854,13928,1.25002,unknown,grab ring>unknown>reach ring,2.25004,unknown,2.00003,0,other_class
+B,val,recording_20261204T055153422Z_26856_1,right,PSM hit PSM,15054,15068,0.25,transfer ring,grab ring>transfer ring>reach ring,3.18339,unknown,0.75001,0,other_class
+B,val,recording_20261204T055153422Z_26856_1,right,PSM hit PSM,15219,15247,0.48334,transfer ring,grab ring>transfer ring>reach ring,0.31667,unknown,0.36667,0,other_class
+B,val,recording_20261204T055153422Z_26856_1,right,drop ring,15515,15520,0.1,transfer ring,grab ring>transfer ring>reach ring,0.96668,unknown,1.15002,0.09836065573770492,low_iou
+B,val,recording_20261204T055153422Z_26856_1,right,PSM hit spikes,19254,19282,0.48334,unknown,reach ring>unknown>reach ring,2.18337,grab ring,4.86675,0.07967032967032966,low_iou
+B,val,recording_20261204T055153422Z_26856_1,right,PSM hit spikes,19794,19822,0.48334,grab ring,reach ring>grab ring>transfer ring,2.26671,grab ring,3.38339,0.0,background
+B,val,recording_20261204T055153422Z_26856_1,right,drop ring,20169,20197,0.48334,place ring,transfer ring>place ring>reach ring,1.73336,grab ring,0.11667,0.0,background
+B,val,recording_20261204T055153422Z_26856_1,right,PSM hit spikes,20454,20497,0.73335,place ring,transfer ring>place ring>reach ring,2.65005,place ring,0.98335,0.0,background
+B,val,recording_20261204T055153422Z_26856_1,right,PSM hit spikes,20589,20617,0.48334,place ring,transfer ring>place ring>reach ring,0.51668,grab ring,1.11669,0.0,other_class
+B,val,recording_20261204T055153422Z_26856_1,right,drop ring,21234,21262,0.48334,place ring,transfer ring>place ring>unknown,0.61668,place ring,1.13335,0.0,background
+V5raw,val,recording_20261204T055153422Z_26856_1,right,handover_l_r,3354,3382,0.48334,unknown,->unknown>transfer ring,6.53345,unknown,4.13341,0.0,background
+V5raw,val,recording_20261204T055153422Z_26856_1,right,handover_l_r,3474,3502,0.48334,unknown,->unknown>transfer ring,4.53341,unknown,2.13337,0.08405797101449275,low_iou
+V5raw,val,recording_20261204T055153422Z_26856_1,right,handover_l_r,3504,3562,0.98335,unknown,->unknown>transfer ring,3.7834,unknown,1.38336,0.17101449275362318,low_iou
+V5raw,val,recording_20261204T055153422Z_26856_1,right,PSM hit spikes,4074,4102,0.48334,place ring,transfer ring>place ring>unknown,2.36671,place ring,1.63336,0.0,background
+V5raw,val,recording_20261204T055153422Z_26856_1,right,handover_l_r,5948,6187,4.00007,transfer ring,grab ring>transfer ring>reach ring,3.85007,transfer ring,0.1,0.0,reverse
+V5raw,val,recording_20261204T055153422Z_26856_1,right,handover_l_r,6534,6577,0.73335,reach ring,transfer ring>reach ring>grab ring,0.06667,grab ring,0.23334,0.0,reverse
+V5raw,val,recording_20261204T055153422Z_26856_1,right,handover_l_r,7014,7042,0.48334,transfer ring,grab ring>transfer ring>unknown,6.61678,transfer ring,0.63334,0.0,reverse
+V5raw,val,recording_20261204T055153422Z_26856_1,right,handover_l_r,7314,7387,1.23335,transfer ring,grab ring>transfer ring>unknown,1.45003,transfer ring,1.26669,0.0,reverse
+V5raw,val,recording_20261204T055153422Z_26856_1,right,handover_l_r,7794,7822,0.48334,transfer ring,grab ring>transfer ring>unknown,0.61668,unknown,0.61668,0.0,reverse
+V5raw,val,recording_20261204T055153422Z_26856_1,right,handover_l_r,7854,7897,0.73335,unknown,transfer ring>unknown>transfer ring,0.40001,unknown,1.73336,0.0,background
+V5raw,val,recording_20261204T055153422Z_26856_1,right,handover_l_r,7899,7927,0.48334,unknown,transfer ring>unknown>transfer ring,1.03335,unknown,2.36671,0.0,background
+V5raw,val,recording_20261204T055153422Z_26856_1,right,drop ring,9008,9022,0.25,transfer ring,unknown>transfer ring>reach ring,0.58334,transfer ring,2.23337,0.32608695652173914,low_iou
+V5raw,val,recording_20261204T055153422Z_26856_1,right,PSM hit spikes,11829,11887,0.98335,place ring,transfer ring>place ring>unknown,0.45001,transfer ring,0.63334,0.0,background
+V5raw,val,recording_20261204T055153422Z_26856_1,right,handover_l_r,15579,15607,0.48334,reach ring,transfer ring>reach ring>grab ring,0.18334,grab ring,0.11667,0.0,background
+V5raw,val,recording_20261204T055153422Z_26856_1,right,drop ring,16044,16087,0.73335,transfer ring,grab ring>transfer ring>reach ring,0.71668,grab ring,3.7334,0.3076923076923077,low_iou
+V5raw,val,recording_20261204T055153422Z_26856_1,right,drop ring,16116,16132,0.28334,reach ring,transfer ring>reach ring>grab ring,0.2,grab ring,4.71675,0.0,background
+V5raw,val,recording_20261204T055153422Z_26856_1,right,PSM hit ECM,18144,18187,0.73335,reach ring,transfer ring>reach ring>unknown,0.05,unknown,13.5169,0.0,other_class
+V5raw,val,recording_20261204T055153422Z_26856_1,right,PSM hit PSM,18984,19027,0.73335,unknown,reach ring>unknown>reach ring,6.56678,grab ring,0.48334,0,other_class
+V5raw,val,recording_20261204T055153422Z_26856_1,right,PSM hit spikes,19223,19568,5.76677,unknown,reach ring>unknown>reach ring,0.06667,grab ring,6.98345,0.7884130982367759,TP
+V5raw,val,recording_20261204T055153422Z_26856_1,right,PSM hit spikes,19584,19627,0.73335,grab ring,reach ring>grab ring>transfer ring,2.33337,grab ring,6.76678,0.0,background
+V5raw,val,recording_20261204T055153422Z_26856_1,right,PSM hit spikes,19704,19747,0.73335,grab ring,reach ring>grab ring>transfer ring,3.65006,grab ring,4.76675,0.0,background
+V5raw,val,recording_20261204T055153422Z_26856_1,right,PSM hit spikes,19794,19822,0.48334,grab ring,reach ring>grab ring>transfer ring,2.26671,grab ring,3.38339,0.0,background
+V5raw,val,recording_20261204T055153422Z_26856_1,right,PSM hit spikes,19914,19942,0.48334,grab ring,reach ring>grab ring>transfer ring,0.26667,grab ring,1.38336,0.08421052631578947,low_iou
+V5raw,val,recording_20261204T055153422Z_26856_1,right,PSM hit spikes,19944,19972,0.48334,transfer ring,grab ring>transfer ring>place ring,0.23334,grab ring,0.88335,0.0,background
+V5raw,val,recording_20261204T055153422Z_26856_1,right,PSM hit spikes,20034,20062,0.48334,transfer ring,grab ring>transfer ring>place ring,0.51668,transfer ring,0.61668,0.0,background
+V5raw,val,recording_20261204T055153422Z_26856_1,right,PSM hit spikes,20064,20107,0.73335,place ring,transfer ring>place ring>reach ring,0.1,transfer ring,1.23335,0.0,background
+V5raw,val,recording_20261204T055153422Z_26856_1,right,PSM hit spikes,20124,20167,0.73335,place ring,transfer ring>place ring>reach ring,1.10002,transfer ring,0.51668,0.0,background
+V5raw,val,recording_20261204T055153422Z_26856_1,right,PSM hit spikes,20184,20287,1.73336,place ring,transfer ring>place ring>reach ring,2.60005,grab ring,0.98335,0.0,background
+V5raw,val,recording_20261204T055153422Z_26856_1,right,PSM hit spikes,20408,20587,3.00005,place ring,transfer ring>place ring>reach ring,2.28337,place ring,0.65001,0.0,other_class
+V5raw,val,recording_20261204T055153422Z_26856_1,right,PSM hit spikes,20903,21025,2.05004,grab ring,reach ring>grab ring>transfer ring,1.45003,grab ring,1.61669,0.3219895287958115,low_iou
+V5raw,val,recording_20261204T055153422Z_26856_1,right,PSM hit spikes,21114,21157,0.73335,place ring,transfer ring>place ring>unknown,0.23334,place ring,0.48334,0.0,background
+V5raw,val,recording_20261204T055153422Z_26856_1,right,PSM hit spikes,27833,27862,0.50001,place ring,transfer ring>place ring>unknown,1.36669,place ring,2.10004,0.0,background
+V5raw,val,recording_20261204T055153422Z_26856_1,right,PSM hit spikes,27893,27907,0.25,place ring,transfer ring>place ring>unknown,0.48334,place ring,1.26669,0.4166666666666667,low_iou
+V5raw,val,recording_20261204T055153422Z_26856_1,right,PSM hit spikes,27997,28102,1.7667,unknown,place ring>unknown>reach ring,2.00003,unknown,0.28334,0.0,background
+V5raw,val,recording_20261204T055153422Z_26856_1,right,PSM hit spikes,28118,28161,0.73335,unknown,place ring>unknown>reach ring,3.50006,reach ring,1.21669,0.0,background
+V5raw,val,recording_20261204T055153422Z_26856_1,right,PSM hit spikes,28207,28222,0.26667,unknown,place ring>unknown>reach ring,4.75008,reach ring,2.46671,0.0,background
+V5raw,val,recording_20261204T055153422Z_26856_1,right,PSM hit spikes,28381,28417,0.61668,unknown,place ring>unknown>reach ring,3.33339,reach ring,5.5501,0.0,background
+V5raw,val,recording_20261204T055153422Z_26856_1,right,PSM hit spikes,28478,28521,0.73335,unknown,place ring>unknown>reach ring,1.6667,reach ring,4.51675,0.0,background
+V5raw,val,recording_20261204T055153422Z_26856_1,right,PSM hit spikes,28552,28566,0.25,unknown,place ring>unknown>reach ring,0.66668,reach ring,3.51673,0.0,background
+V5raw,val,recording_20261204T055153422Z_26856_1,right,PSM hit spikes,28838,28866,0.48334,transfer ring,grab ring>transfer ring>place ring,0.48334,grab ring,1.36669,0.0,background
+V5raw,val,recording_20261204T055153422Z_26856_1,right,PSM hit spikes,29093,29121,0.48334,place ring,transfer ring>place ring>unknown,2.91672,unknown,0.11667,0.0,other_class
+V5raw,val,recording_20261204T055153422Z_26856_1,right,PSM hit spikes,29123,29166,0.73335,place ring,transfer ring>place ring>unknown,2.30004,reach ring,0.48334,0.0,other_class
+V5,val,recording_20261204T055153422Z_26856_1,right,handover_l_r,3489,3517,0.48334,unknown,->unknown>transfer ring,4.28341,unknown,1.88337,0.08405797101449275,low_iou
+V5,val,recording_20261204T055153422Z_26856_1,right,handover_l_r,3519,3562,0.73335,unknown,->unknown>transfer ring,3.66673,unknown,1.26669,0.12753623188405797,low_iou
+V5,val,recording_20261204T055153422Z_26856_1,right,handover_l_r,5955,6187,3.8834,transfer ring,grab ring>transfer ring>reach ring,3.7834,transfer ring,0.16667,0.0,reverse
+V5,val,recording_20261204T055153422Z_26856_1,right,handover_l_r,6534,6592,0.98335,reach ring,transfer ring>reach ring>grab ring,0.2,grab ring,0.36667,0.0,reverse
+V5,val,recording_20261204T055153422Z_26856_1,right,handover_l_r,7314,7387,1.23335,transfer ring,grab ring>transfer ring>unknown,1.45003,transfer ring,1.26669,0.0,reverse
+V5,val,recording_20261204T055153422Z_26856_1,right,handover_l_r,7854,7912,0.98335,unknown,transfer ring>unknown>transfer ring,0.53334,unknown,1.8667,0.0,background
+V5,val,recording_20261204T055153422Z_26856_1,right,PSM hit spikes,11829,11887,0.98335,place ring,transfer ring>place ring>unknown,0.45001,transfer ring,0.63334,0.0,background
+V5,val,recording_20261204T055153422Z_26856_1,right,drop ring,16044,16087,0.73335,transfer ring,grab ring>transfer ring>reach ring,0.71668,grab ring,3.7334,0.3076923076923077,low_iou
+V5,val,recording_20261204T055153422Z_26856_1,right,PSM hit PSM,18984,19027,0.73335,unknown,reach ring>unknown>reach ring,6.56678,grab ring,0.48334,0,other_class
+V5,val,recording_20261204T055153422Z_26856_1,right,PSM hit spikes,19223,19613,6.51678,reach ring,unknown>reach ring>grab ring,0.31667,grab ring,7.36679,0.7081447963800905,TP
+V5,val,recording_20261204T055153422Z_26856_1,right,PSM hit spikes,19929,19957,0.48334,grab ring,reach ring>grab ring>transfer ring,0.01667,grab ring,1.13335,0.0,background
+V5,val,recording_20261204T055153422Z_26856_1,right,PSM hit spikes,20019,20092,1.23335,transfer ring,grab ring>transfer ring>place ring,0.40001,transfer ring,0.73335,0.0,background
+V5,val,recording_20261204T055153422Z_26856_1,right,PSM hit spikes,20124,20167,0.73335,place ring,transfer ring>place ring>reach ring,1.10002,transfer ring,0.51668,0.0,background
+V5,val,recording_20261204T055153422Z_26856_1,right,PSM hit spikes,20199,20287,1.48336,place ring,transfer ring>place ring>reach ring,2.73338,grab ring,0.88335,0.0,background
+V5,val,recording_20261204T055153422Z_26856_1,right,PSM hit spikes,20408,20587,3.00005,place ring,transfer ring>place ring>reach ring,2.28337,place ring,0.65001,0.0,other_class
+V5,val,recording_20261204T055153422Z_26856_1,right,PSM hit spikes,20903,21025,2.05004,grab ring,reach ring>grab ring>transfer ring,1.45003,grab ring,1.61669,0.3219895287958115,low_iou
+V5,val,recording_20261204T055153422Z_26856_1,right,PSM hit spikes,21129,21157,0.48334,place ring,transfer ring>place ring>unknown,0.36667,place ring,0.61668,0.0,background
+V5,val,recording_20261204T055153422Z_26856_1,right,PSM hit spikes,27848,27862,0.25,place ring,transfer ring>place ring>unknown,1.23335,place ring,2.0167,0.0,background
+V5,val,recording_20261204T055153422Z_26856_1,right,PSM hit spikes,27878,27892,0.25,place ring,transfer ring>place ring>unknown,0.73335,place ring,1.51669,0.3076923076923077,low_iou
+V5,val,recording_20261204T055153422Z_26856_1,right,PSM hit spikes,27997,28161,2.75005,unknown,place ring>unknown>reach ring,2.50004,reach ring,0.21667,0.0,background
+V5,val,recording_20261204T055153422Z_26856_1,right,PSM hit spikes,28373,28417,0.75001,unknown,place ring>unknown>reach ring,3.40006,reach ring,5.48343,0.0,background
+V5,val,recording_20261204T055153422Z_26856_1,right,PSM hit spikes,28478,28506,0.48334,unknown,place ring>unknown>reach ring,1.78336,reach ring,4.63341,0.0,background
+V5,val,recording_20261204T055153422Z_26856_1,right,PSM hit spikes,29108,29166,0.98335,place ring,transfer ring>place ring>unknown,2.41671,reach ring,0.36667,0.0,other_class
