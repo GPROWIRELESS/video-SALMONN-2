@@ -164,7 +164,8 @@ def _candidates(signals, times, rule, stats):
 
 class Decoder:
     def __init__(self, raw, config):
-        self.raw = raw
+        from .refinement import fused
+        self.raw = raw = fused(raw)
         self.rules = rules(config)
         self.stage = raw.metadata.get('stage_timeline') if config['stage']['save_context_metadata'] else None
         if self.stage and 'stage_probabilities' in raw.metadata:
@@ -304,6 +305,8 @@ class Decoder:
         stats = dict(self.stats, queries=len(self.frames), windows=len(self.raw.windows),
                      frames=self.frames_total, named_segments=sum(map(len, details.values())),
                      recording_id=self.raw.metadata['recording_id'])
+        if 'refinement_indices' in self.raw.metadata:
+            stats['refinement_windows'] = len(self.raw.metadata['refinement_indices'])
         return details, export_annotations(tracks, 'events'), stats
 
 

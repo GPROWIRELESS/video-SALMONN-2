@@ -1,11 +1,16 @@
 """Restore a P3 Event run without reading the training manifest or the Stage adapter."""
 from pathlib import Path
+from time import perf_counter
 
 import numpy as np
 import torch
 
 from .checkpoint import load_for_inference
-from .context_encoder import condition
+from .context_encoder import condition_item
+from .context_ablation import DIAGNOSTICS, oracle_context
+from .refinement import fine_config, select_windows
+from .stage_summary import StageView
+from .sampler import SamplingConfig
 from .event_dataset import EventDataset, open_video, video_times
 from .prediction_io import Predictions
 from .prompt_loader import load_prompt, prompt_hash
@@ -74,34 +79,77 @@ def stage_for_record(record, cfg, caches):
     return ctx
 
 
-@torch.inference_mode()
-def predict_record(model, config, provenance, record, caches=()):
-    """Collect all queries in P2 order. No random augmentation, sampling or targets."""
-    if model.training:
-        raise ValueError('Inference requires eval mode')
-    rid, video = record['id'], record['video']
-    reader = open_video(video, config['resolution'])
-    axis = video_times(reader, record.get('frames'))
-    ctx = stage_for_record(record, config, caches)
-    ds = EventDataset([dict(id=rid, video=video)], 'inference', WindowConfig(**config['window']),
-                      times_by_id={rid: axis}, stage_contexts={rid: ctx} if ctx else {},
-                      legacy=config['legacy'], visual_context=config['visual_context'])
-    options = {k: v for k, v in config['stage'].items() if k != 'caches'}
-    video_id = identity(video)
+def _collect(model, ds, reader, video_id, config, mode, source):
     chunks = []
     for item in ds:
         inputs = item['inputs']
         q = inputs['queries']
-        text, values = condition(ctx, q['timestamps'], training=False, **options)
+        text, values = condition_item(ds, item, config, mode=mode, source=source)
         out = model(inputs, reader, video_id, text, values)
         if any(len(t) != len(q['frame_ids']) for t in out.values()):
             raise ValueError('Wrong number of model readouts')
         chunks.append(dict(query_frames=q['frame_ids'],
                            **{name: t.float().cpu().numpy() for name, t in out.items()}))
-    arrays = {key: np.concatenate([chunk[key] for chunk in chunks]) for key in chunks[0]}
+    return {key: np.concatenate([chunk[key] for chunk in chunks]) for key in chunks[0]}
+
+
+@torch.inference_mode()
+def predict_record(model, config, provenance, record, caches=(), *, ablation=None, donor=None, refine=None):
+    """Run one full scan and optionally rescore selected cores with the same weights."""
+    if model.training:
+        raise ValueError('Inference requires eval mode')
+    rid, video = record['id'], record['video']
+    mode = config['stage']['mode']
+    if ablation is not None and (ablation not in DIAGNOSTICS or mode != 'predicted'
+                                  or record.get('split') != 'val' or config.get('training_fold')):
+        raise ValueError('Stage interventions require primary validation and predicted Stage training')
+    policy = config.get('refinement', {})
+    if refine and not policy.get('enabled'):
+        raise ValueError('Refinement requires mixed-window training')
+    reader = open_video(video, config['resolution'])
+    axis = video_times(reader, record.get('frames'))
+    ctx = None if ablation in ('oracle', 'empty') else stage_for_record(record, config, caches)
+    if ctx and (ctx.metadata['recording_id'] != rid or not np.array_equal(ctx.times, axis)):
+        raise ValueError('Stage recording or source times mismatch')
+    source = ctx
     stage_info = ctx.prediction_metadata() if ctx else {}
+    if ablation:
+        stage_info['stage_ablation'] = ablation
+    if ablation == 'shuffled_video':
+        if not donor or donor.get('split') != 'val' or donor['id'] == rid:
+            raise ValueError('Expected another validation recording')
+        source = stage_for_record(donor, config, caches)
+        stage_info['stage_donor'] = donor['id']
+    elif ablation == 'oracle':
+        source = oracle_context(donor, axis, rid)
     if 'localization' in config:
         stage_info['localization'] = config['localization']
-    return Predictions.from_dataset(ds, arrays, independent_handover=config['independent_handover'],
-                                    video=video_id, stage_mode=options['mode'], resolution=config['resolution'],
-                                    visual_context=config['visual_context'], **stage_info, **provenance)
+
+    def dataset(window):
+        return EventDataset([dict(id=rid, video=video)], 'inference', window,
+                            times_by_id={rid: axis}, legacy=config['legacy'],
+                            sampling=SamplingConfig(strategy=config.get('sampling', {}).get('strategy')),
+                            visual_context=config['visual_context'])
+
+    video_id = identity(video)
+    start = perf_counter()
+    ds = dataset(WindowConfig(**config['window']))
+    arrays = _collect(model, ds, reader, video_id, config, ablation, source)
+    raw = Predictions.from_dataset(ds, arrays, independent_handover=config['independent_handover'],
+                                   video=video_id, stage_mode=mode, resolution=config['resolution'],
+                                   visual_context=config['visual_context'], **stage_info, **provenance)
+    if policy.get('enabled') and refine is not False:
+        begin = perf_counter()
+        fine = dataset(fine_config(policy))
+        cuts = ()
+        if source and mode != 'none':
+            shifted = (ablation or mode) in ('shuffled_time', 'shuffled')
+            cuts = StageView(source, axis[-1], axis[-1]/2 if shifted else 0., shifted).transition_times
+        indices = select_windows(raw, [s.window for s in fine.samples], policy, cuts)
+        fine.samples = [fine.samples[i] for i in indices]
+        raw.refined = (_collect(model, fine, reader, video_id, config, ablation, source)
+                       if indices else {k:v[:0] for k,v in arrays.items()})
+        raw.metadata.update(refinement=policy, refinement_indices=indices,
+                            refinement_seconds=perf_counter()-begin, scan_seconds=begin-start)
+        raw.validate(ds)
+    return raw

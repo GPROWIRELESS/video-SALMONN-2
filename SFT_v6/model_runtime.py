@@ -1,5 +1,6 @@
 """Event-only SALMONN and validated Stage LoRA initialization."""
 import hashlib
+import os
 from pathlib import Path
 import sys
 
@@ -65,6 +66,10 @@ def initialize_lora(model, info):
     if weights.keys() != expected.keys() or any(weights[k].shape != v.shape for k, v in expected.items()):
         raise ValueError('Initialization adapter tensor names or shapes do not match the target LoRA')
     set_peft_model_state_dict(model, weights)
+    loaded = get_peft_model_state_dict(model, save_embedding_layers=False)
+    if any(not torch.equal(loaded[k].detach().cpu(), tensor) for k, tensor in weights.items()):
+        raise RuntimeError('Stage LoRA values changed during initialization')
+    print(f'Verified {len(weights)} Stage LoRA tensors', flush=True)
 
 
 def attach_lora(base, rank, alpha, checkpointing):
@@ -82,11 +87,42 @@ def attach_lora(base, rank, alpha, checkpointing):
     return model
 
 
+def placement(config, device):
+    """Keep visual features, deepstack injection, final norm and readouts on the input GPU."""
+    count = config.get('model_parallel_gpus', 1)
+    if count == 1:
+        return {'': device.index}
+    if count != 2 or device.index != 0 or torch.cuda.device_count() != 2:
+        raise ValueError('Dual GPU mode requires exactly two visible GPUs and cuda:0 as input')
+    if config.get('world_size', 1) != 1 or int(os.getenv('WORLD_SIZE', 1)) != 1:
+        raise ValueError('Use a single process for two-GPU model parallelism, not torchrun DDP')
+    layers = read_json(Path(config['model'])/'config.json')['text_config']['num_hidden_layers']
+    split = max(1, layers // 2 - 3)
+    mapping = dict.fromkeys(('model.visual', 'model.audio', 'model.language_model.embed_tokens',
+                             'model.language_model.norm', 'model.language_model.rotary_emb', 'lm_head'), 0)
+    mapping.update({f'model.language_model.layers.{i}': int(i >= split) for i in range(layers)})
+    return mapping
+
+
 def load_backbone(config, device, init=None):
     if device.type != 'cuda' or not torch.cuda.is_bf16_supported():
         raise RuntimeError('Full SALMONN training requires a BF16 capable CUDA device')
-    base = model_class().from_pretrained(config['model'], dtype=torch.bfloat16, local_files_only=True,
-                                         attn_implementation='sdpa', device_map={'': device.index})
+    mapping = placement(config, device)
+    source = Path(config['model'])
+    local = Path(os.environ.get('SFT_V6_LOCAL_MODEL', source))
+    if local != source:
+        index = 'model.safetensors.index.json'
+        if any((local/f).read_bytes() != (source/f).read_bytes() for f in ('config.json', index)):
+            raise ValueError('Local snapshot metadata differs from training model')
+    base = model_class().from_pretrained(str(local), dtype=torch.bfloat16, local_files_only=True,
+                                         attn_implementation='sdpa', device_map=mapping)
+    base.name_or_path = base.config._name_or_path = str(source)
+    layers = base.model.language_model.layers
+    actual = [next(layer.parameters()).device.index for layer in layers]
+    expected = [mapping.get(f'model.language_model.layers.{i}', device.index) for i in range(len(layers))]
+    if actual != expected:
+        raise RuntimeError('Decoder layers are not on the requested GPUs')
+    print('Decoder layers per GPU:', {i: actual.count(i) for i in set(actual)}, flush=True)
     model = attach_lora(base, config['rank'], config['alpha'], config['gradient_checkpointing'])
     if init:
         initialize_lora(model, init)

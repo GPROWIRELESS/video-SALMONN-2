@@ -81,7 +81,7 @@ class EventDataset:
         self.legacy_targets = ({r['id']: r['target'] for r in records}
                                if legacy and mode != 'inference' else {})
         self.counts = {}
-        if legacy and (mode != 'train' or sampling.strategy != 'instance'):
+        if legacy and sampling.strategy != 'instance':
             if sampling != SamplingConfig(positive_fraction=sampling.positive_fraction, strategy=sampling.strategy):
                 raise ValueError('Legacy sampling only accepts positive_fraction')
             self.samples = legacy_schedule(records, self.times, config, self.legacy, seed, epoch,
@@ -90,6 +90,9 @@ class EventDataset:
             negatives = read_json(sampling.hard_negative_manifest) if sampling.hard_negative_fraction else None
             self.samples = training_schedule(records, self.times, self.instances, config,
                                              sampling, seed=seed, epoch=epoch, negatives=negatives)
+            if refinement and refinement['enabled']:
+                from .refinement import mix_training
+                mix_training(self.samples, self.times, self.instances, refinement, seed, epoch)
             self.counts = positive_query_counts(self.samples, self.instances)
         else:
             self.samples = [Sample(rid, w, 'regular') for rid, t in self.times.items()
@@ -130,8 +133,19 @@ class EventDataset:
     def targets_for(self, sample):
         """Label-only pass for epoch counts, without reading pixels or Stage features."""
         rid = sample.recording_id
-        return event_targets(self.times[rid], sample.window, self.instances[rid], self.boundary_sigma,
-                             self.counts.get(rid), full=self.localization.get('mode') == 'full')
+        targets = event_targets(self.times[rid], sample.window, self.instances[rid], self.boundary_sigma,
+                                self.counts.get(rid), full=self.localization.get('mode') == 'full')
+        if sample.hard_label:
+            from .joint_data import EVENTS
+            from .timeline import TRACKS
+            active = targets['is_query_inside_event']
+            mask = np.zeros_like(active, dtype=bool)
+            mask[:, TRACKS.index(sample.hard_hand), EVENTS.index(sample.hard_label)] = True
+            if active[mask].any():
+                raise ValueError('Hard negative overlaps a true positive')
+            targets['loss_mask']['classification'] &= active | mask
+            targets['negative_multiplier'] = np.where(mask, self.sampling.hard_negative_weight, 1.).astype('f')
+        return targets
 
     def decode(self, index, reader=None):
         """Lazy CPU decode, optionally reusing a reader opened for this recording."""

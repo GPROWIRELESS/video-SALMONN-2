@@ -1,4 +1,4 @@
-"""Mine training-only background cores. Keep ambiguous errors for review."""
+"""Mine training-only background or class-specific negatives. Keep ambiguous errors for review."""
 import argparse
 from collections import Counter
 from pathlib import Path
@@ -12,7 +12,7 @@ from .event_metrics import EventMetrics
 from .joint_data import EVENTS
 from .provenance import decoder_lineage, require_formal
 from .prompt_loader import load_prompt, prompt_hash
-from .sampler import safe_background
+from .sampler import TARGETABLE, safe_background
 from .stage_context import require
 from .targets import event_instances
 from .timeline import HERE, TRACKS, write_json
@@ -25,11 +25,26 @@ def candidates(pairs, decoder, config):
     margin, limit = config['margin_seconds'], config['max_per_recording_label_stage']
     require(0 <= minimum <= review_at <= 1 and 0 <= margin < float('inf')
             and type(limit) is int and limit > 0, 'Invalid mining configuration')
+    targeted, match = config.get('class_aware', False), config.get('match_stage', False)
+    pairs = list(pairs)
+    support = {}
+    for record, raw in pairs:
+        require(record['split'] == 'train' and record['id'] == raw.metadata['recording_id']
+                and 'stage_ablation' not in raw.metadata and 'refinement' not in raw.metadata,
+                'Mining requires original training scans')
+        if match:
+            require('stage_timeline' in raw.metadata and
+                    raw.metadata['stage_metadata']['prediction_source'] == 'oof',
+                    'Stage matching requires out-of-fold predicted Stage')
+            for e in event_instances(record['target']):
+                for hand in e.hands:
+                    q = (e.start_frame+e.end_frame)//2
+                    stage = next(s['label'] for s in raw.metadata['stage_timeline'][hand]['all']
+                                 if s['frame_number'][0] <= q <= s['frame_number'][1])
+                    support.setdefault((e.label, hand, stage), dict(recording=record['id'], frame=q))
     selected, review = [], []
     counts = Counter()
     for record, raw in pairs:
-        require(record['split'] == 'train' and record['id'] == raw.metadata['recording_id'],
-                'Mining requires training recordings')
         stats = EventMetrics(decoder, settings())
         stats.add(record, raw)
         instances = event_instances(record['target'])
@@ -49,13 +64,21 @@ def candidates(pairs, decoder, config):
             w = raw.windows[index]
             item = dict(p, core_index=index, query_frame=int(q[peak]))
             key = p['recording'], p['label'], p.get('stage')
-            if p['reason'] != 'background':
+            protected = spans
+            if targeted:
+                item['targeted'] = True
+                protected = [s for e,s in zip(instances, spans) if e.label == p['label']]
+            if match:
+                item['matched_positive'] = support.get((p['label'], p['hand'], p['stage']))
+            if p['reason'] not in (TARGETABLE if targeted else ('background',)):
                 reason = p['reason']
             elif p['confidence'] >= review_at:
                 reason = 'possible_missing_label'
             elif not safe_background(min(w['core_start_seconds'], raw.times[p['start']-1]),
-                                     max(w['core_end_seconds'], raw.times[p['end']]), spans, margin):
+                                     max(w['core_end_seconds'], raw.times[p['end']]), protected, margin):
                 reason = 'near_annotation'
+            elif match and not item['matched_positive']:
+                reason = 'no_same_stage_positive'
             elif index in used or counts[key] >= limit:
                 reason = 'duplicate_or_cap'
             else:

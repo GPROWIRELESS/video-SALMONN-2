@@ -1,4 +1,5 @@
 # Overrides p3_event_32b.yaml for single-recording diagnostics only.
 fixed_windows: 8
 accumulation: 1
-cache: {directory: null, ram_mb: 512}
+# Room for all eight frozen 120-frame windows, including deepstack features.
+cache: {directory: null, ram_mb: 2048}

@@ -6,6 +6,9 @@ from random import Random
 import numpy as np
 
 from . import joint_windows
+from .joint_data import EVENTS
+from .targets import HANDOVERS
+from .timeline import TRACKS
 from .windows import EventWindow, make_window, regular_windows
 
 
@@ -17,6 +20,7 @@ class SamplingConfig:
     budget: int | None = None  # default: one pass worth of regular windows
     jitter: bool = False
     strategy: str | None = None
+    balance_handover: bool = False
     hard_negative_weight: float = 1.
     hard_negative_fraction: float = 0.
     hard_negative_manifest: str | None = None
@@ -25,8 +29,8 @@ class SamplingConfig:
     def __post_init__(self):
         if self.strategy not in (None, 'instance', 'legacy') or not 1 <= self.hard_negative_weight < float('inf'):
             raise ValueError('Invalid strategy or hard negative weight')
-        if type(self.jitter) is not bool:
-            raise ValueError("jitter must be boolean")
+        if type(self.balance_handover) is not bool or type(self.jitter) is not bool:
+            raise ValueError("jitter and balance_handover must be boolean")
         if not 0 <= self.positive_fraction <= 1 or self.class_balance not in ('natural', 'sqrt', 'uniform'):
             raise ValueError('Invalid positive fraction or class balance')
         if (not 0 <= self.hard_negative_fraction <= 1-self.positive_fraction
@@ -45,6 +49,10 @@ class Sample:
     instance_id: int = 0
     anchor_type: str = ''
     supplemented: bool = False
+    hard_label: str = ''
+    hard_hand: str = ''
+    hard_frame: int = 0
+    fine: bool = False
 
 
 def _check_train(records):
@@ -71,6 +79,30 @@ def _anchor_order(instances, count, settings, rng):
         # Weighted fair allocation, subject to coverage and per-instance limits.
         c = min(choices, key=lambda label: (quotas[label]+1)/weights[label])
         quotas[c] += 1
+    if settings.balance_handover and all(c in groups for c in HANDOVERS):
+        # The rare direction can already be at its repeat cap. Move any excess
+        # to the other seven labels without reducing instance coverage.
+        others = [c for c in groups if c not in HANDOVERS]
+        limit = settings.max_anchors_per_instance
+        remaining = sum(len(groups[c]) for c in others)
+        lower = max(max(len(groups[c]) for c in HANDOVERS), (count-remaining*limit+1)//2)
+        upper = min(min(len(groups[c])*limit for c in HANDOVERS), (count-remaining)//2)
+        if lower <= upper:
+            target = min(upper, max(lower, sum(quotas[c] for c in HANDOVERS)//2))
+            quotas.update(dict.fromkeys(HANDOVERS, target))
+            while sum(quotas.values()) < count:
+                choices = [c for c in others if quotas[c] < len(groups[c])*limit]
+                quotas[min(choices, key=lambda c: (quotas[c]+1)/weights[c])] += 1
+            while sum(quotas.values()) > count:
+                choices = [c for c in others if quotas[c] > len(groups[c])]
+                quotas[max(choices, key=lambda c: quotas[c]/weights[c])] -= 1
+        else:
+            # Odd handover-only budgets and mandatory coverage can prevent equality.
+            a, b = sorted(HANDOVERS, key=quotas.get)
+            while (quotas[b] > quotas[a]+1 and quotas[b] > len(groups[b])
+                   and quotas[a] < len(groups[a])*limit):
+                quotas[a] += 1
+                quotas[b] -= 1
     for label, pool in groups.items():
         for index in range(quotas[label]):
             if index % len(pool) == 0:
@@ -128,6 +160,9 @@ def safe_background(start, end, spans, margin):
     return not any(a < end+margin and b > start-margin for a, b in spans)
 
 
+TARGETABLE = ('background', 'other_class', 'reverse', 'opposite_only')
+
+
 def hard_cores(records, config, manifest):
     info = manifest['provenance']
     if (manifest['schema'] != 1 or info['split'] != 'train' or
@@ -140,9 +175,13 @@ def hard_cores(records, config, manifest):
     cores = {}
     for row in manifest['samples']:
         key = row['recording'], row['core_index']
-        if row['reason'] != 'background' or key in cores:
-            raise ValueError('Expected unique background negatives')
-        cores[key] = row['query_frame']
+        targeted = manifest['mining'].get('class_aware', False)
+        if (key in cores or (not targeted and row['reason'] != 'background') or
+                (targeted and (row['reason'] not in TARGETABLE or row.get('label') not in EVENTS
+                 or row.get('hand') not in TRACKS or not row.get('targeted'))) or
+                (manifest['mining'].get('match_stage') and not row.get('matched_positive'))):
+            raise ValueError('Invalid or duplicate hard negative')
+        cores[key] = row, targeted
     return cores, margin
 
 
@@ -172,11 +211,21 @@ def training_schedule(records, times, instances, config, settings=SamplingConfig
             for e in hits:
                 positives[rid, e.instance_id].append(window)
             if (rid, index) in cores:
-                frame = cores.pop((rid, index))
-                if (hits or frame not in original[index].query_frames or
-                        not safe_background(window.core_start_seconds, window.core_end_seconds, spans, margin)):
+                row, targeted = cores.pop((rid, index))
+                frame = row['query_frame']
+                label = row['label'] if targeted else ''
+                hand = row['hand'] if targeted else ''
+                protected = [s for e,s in zip(instances[rid], spans) if not targeted or e.label == label]
+                lo, hi = window.core_start_seconds, window.core_end_seconds
+                if targeted:
+                    if not 1 <= row['start'] <= frame <= row['end'] < len(axis):
+                        raise ValueError('Invalid hard negative bounds')
+                    lo, hi = min(lo, axis[row['start']-1]), max(hi, axis[row['end']])
+                if (frame not in original[index].query_frames or any(not targeted or e.label == label for e in hits)
+                        or not safe_background(lo, hi, protected, margin)):
                     raise ValueError('Unsafe or misaligned hard negative')
-                hard.append(Sample(rid, window, 'hard_negative'))
+                hard.append(Sample(rid, window, 'hard_negative', hard_label=label,
+                                   hard_hand=hand, hard_frame=frame))
             elif not hits and safe_background(window.core_start_seconds, window.core_end_seconds, spans, 0.):
                 background.append(Sample(rid, window, 'background'))
         for e in instances[rid]:

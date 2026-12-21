@@ -83,6 +83,8 @@ class EventMetrics:
         self.instances, self.predictions, self.errors = [], [], []
 
     def add(self, record, raw):
+        from .refinement import fused
+        raw = fused(raw)
         rid = record['id']
         if rid in self.durations:
             raise ValueError('Duplicate recording')

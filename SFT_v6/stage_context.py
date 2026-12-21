@@ -54,7 +54,8 @@ class StageContext:
         self.arrays = arrays
         self.times = arrays['times']
         frames = metadata['frames']
-        require(metadata['fps'] in STAGE_FPS and metadata['prediction_source'] in SOURCES,
+        require((metadata['prediction_source'] == 'oracle' and 'fps' not in metadata) or
+                (metadata['prediction_source'] in SOURCES and metadata['fps'] in STAGE_FPS),
                 'Invalid Stage FPS or prediction source')
         validate_target(timeline, frames, tasks=tuple(STAGES))
         require(self.times.shape == (frames+1,) and self.times[0] == 0 and
@@ -100,6 +101,7 @@ class StageContext:
                                          if k not in ('queries', 'times')})
 
     def save(self, directory):
+        require(self.metadata['prediction_source'] in SOURCES, 'Oracle contexts cannot be saved')
         directory = Path(directory)
         directory.mkdir(parents=True, exist_ok=False)
         write_json(directory/'timeline.json', self.timeline)
@@ -123,6 +125,7 @@ class StageContext:
         directory = root/recording_id
         require(digest(directory/'metadata.json') == index[recording_id], 'Recording metadata mismatch')
         meta = read_json(directory/'metadata.json')
+        require(meta['prediction_source'] in SOURCES, 'Invalid stored Stage source')
         require(meta['recording_id'] == recording_id and meta['fps'] == header['fps']
                 and meta['checkpoint'] == header['checkpoint']
                 and meta['prompt_sha256'] == header['prompt_sha256']

@@ -1,8 +1,10 @@
 # SFT_v6（第六版监督微调）实施计划 | 用 Stage 预测引导高帧率 Event 分段
 
+[R5–R7 修复与 CPU（中央处理器）复核](v6_1_r5_r7.md)记录了各实验开关、Stage 上下文对照、难负例和精修的实际用法。
+
 本文用 Stage 表示持续的动作状态，用 Event 表示需要定位起止时间的离散动作或异常。SFT（Supervised Fine-Tuning，监督微调）指用标注数据训练模型。文中的 v4、v5、v6 分别指第四、第五、第六版方案。
 
-建议冻结 Stage 的选型和优化，让已有任务完成，保留全部 checkpoint（模型检查点）。Event 独立训练、选模、回放。优先验证 **2 秒局部窗、60 FPS（Frames Per Second，每秒 60 帧）、每 0.1 秒输出、全片覆盖、跨窗组段**。并行准备折外 Stage 上下文。先提高同手同类触发率，再以固定召回率比较误报和边界。以下实验参数均为起点，尚未训练 v6。
+建议冻结 Stage 的选型和优化，让已有任务完成，保留全部 checkpoint（模型检查点）。Event 独立训练、选模、回放。优先验证 **2 秒局部窗、60 FPS（Frames Per Second，每秒 60 帧）、每 0.1 秒输出、全片覆盖、跨窗组段**。并行准备折外 Stage 上下文。先提高同手同类触发率，再以固定召回率比较误报和边界。以下实验参数均为起点，v6 已进行 P3 固定窗训练，尚未运行正式对照矩阵。
 
 ## 1. 复核范围和实测结果
 
@@ -134,14 +136,14 @@ PSM（Patient Side Manipulator，患者侧器械机械臂）在标签中指操�
 
 ## 4. 实施顺序、对照与验收
 
-P0 至 P2 已完成代码和 CPU 检查，[运行说明](../README.md)列出 P2 的实际数据结果及 P1 尚待生成的预测。[P3](p3.md) 已完成代码和 CPU 测试，真实 32B 检查因 GPU 占用暂缓。[P4](p4.md) 已接入全视频推理、区间解码和离线回放，完成 CPU 检查。真实 32B 推理等待 P3 Event checkpoint。[P5](p5.md) 已完成离线评估、校准、难负样本、选模和导出代码及 CPU 测试，等待真实模型输出。现有 v4/v5 输出只读。先跑 CPU（Central Processing Unit，中央处理器）上的接口约定测试和单录像小样本过拟合，再投入多卡训练。
+P0 至 P2 已完成代码和 CPU 检查，[运行说明](../README.md)列出 P2 的实际数据结果及 P1 尚待生成的预测。[P3](p3.md) 已完成代码和 CPU 测试，已在 gput063 两张 L40S 上完成 32B 固定窗前后向和断点续训。[P4](p4.md) 已接入全视频推理、区间解码和离线回放，完成 CPU 检查。正式全片推理等待非固定窗的 Event checkpoint。[P5](p5.md) 已完成离线评估、校准、难负样本、选模和导出代码及 CPU 测试，等待真实模型输出。现有 v4/v5 输出只读。先跑 CPU（Central Processing Unit，中央处理器）上的接口约定测试和单录像小样本过拟合，再投入多卡训练。
 
 |顺序|模块和交付|进入下一步前的检查|
 |---|---|---|
 |P0 已完成旧版审计|audit.py 和三张 CSV（Comma-Separated Values，逗号分隔值）表|四组命中数和预测数与历史指标一致，核查代表片段帧号|
 |P1 基线和 Stage 接口|已复现四组历史指标并生成四折清单。支持 8、12、16 FPS，未创建实际 Stage 缓存|8、12 FPS 各通过 10 条录像的只读检查。16 FPS 和 32B Event 待完整输出后复核|
 |P2 短窗数据已完成|[窗口](../windows.py)、[采样](../sampler.py)、[监督](../targets.py)、[数据集](../event_dataset.py)、[检查脚本](../inspect_p2.py)|[六组数据检查](../../output/joint_sft_v6/p2/report.md)通过，含首尾、变帧率、0.15 秒事件、相邻同类、并发异类和跨窗长段测试。0.1 秒规则网格覆盖 192/192 训练段、99/99 验证段。仅训练补样。|
-|P3 模型已接入，GPU 验收暂缓|[模型](../event_model.py)、[监督损失](../event_loss.py)、[训练](../train.py)、[检查](../inspect_p3.py)|58 项 CPU 测试通过，双进程同步另测通过。已核对 8 个真实窗口和 384 个 Stage LoRA 张量的名称、形状。真实 32B 前后向、缓存对比、显存、多卡和小样本过拟合未执行。见 [P3 分项状态](p3.md)。|
+|P3 双卡验收|[模型](../event_model.py)、[监督损失](../event_loss.py)、[训练](../train.py)、[检查](../inspect_p3.py)|153 项 CPU 测试通过，双进程同步另测通过。真实 32B 单进程分层，双卡峰值 36.08 / 36.05 GiB。新头默认阈值下固定窗正查询命中 0/29，提高正例损失占比后命中 29/29，误报 140。见 [P3 分项状态](p3.md)。|
 |[P4 推理](p4.md)|[predict.py](../predict.py)、[decode.py](../decode.py)、[replay.py](../replay.py)|人工构造单峰、断裂、反向交接和跨 Stage 长段。用理想分数回放应精确还原可表示区间，保存原始概率后可在不调用 GPU（Graphics Processing Unit，图形处理器）的情况下重新解码|
 |[P5 评估](p5.md)|[mine.py](../mine.py)、[calibrate.py](../calibrate.py)、[evaluate.py](../evaluate.py)、[select_best.py](../select_best.py)、[export.py](../export.py)|无验证样本回流，单手误配不算命中，校准与测试隔离，合并前后 Stage 完全一致|
 

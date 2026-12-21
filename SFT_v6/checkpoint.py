@@ -11,10 +11,12 @@ from safetensors.torch import load_file
 from .timeline import read_json, write_json
 
 
-def rng_state(device):
+def rng_state(device, model_parallel_gpus=1):
     state = dict(python=random.getstate(), cpu=torch.get_rng_state())
     if device.type == 'cuda':
         state['gpu'] = torch.cuda.get_rng_state(device)
+        if model_parallel_gpus == 2:
+            state['gpu1'] = torch.cuda.get_rng_state(1)
     return state
 
 
@@ -54,6 +56,8 @@ def restore(path, model, optimizer, scheduler, device, rank, world_size):
     torch.set_rng_state(rng['cpu'])
     if device.type == 'cuda':
         torch.cuda.set_rng_state(rng['gpu'], device)
+        if 'gpu1' in rng:
+            torch.cuda.set_rng_state(rng['gpu1'], 1)
     return state['epoch'], state['step']
 
 

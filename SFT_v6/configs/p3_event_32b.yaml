@@ -1,4 +1,5 @@
 model: 32B
+model_parallel_gpus: 2
 initialization: stage
 # Required for fold-local Stage initialization. Use an explicit epoch directory.
 stage_init_epoch: null

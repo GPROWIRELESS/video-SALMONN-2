@@ -28,6 +28,7 @@ def select(reports, out, manifest=MANIFEST):
                 and expected == info['recordings'] == sorted(report['per_recording']),
                 'Not a complete, eligible validation result')
         source, = info['sources']
+        require('stage_ablation' not in source, 'Stage diagnostics cannot select checkpoints')
         checkpoint = Path(source['checkpoint'])
         decoder = load_config(folder/'decoder_config.yaml')
         chain = decoder_lineage(folder/'decoder_config.yaml', decoder)
@@ -36,7 +37,7 @@ def select(reports, out, manifest=MANIFEST):
                 'Unverified validation decoder')
         training_config(source, load_manifest(manifest), digest(manifest))
         key = (info['mode'], prompt_hash(decoder), report['settings'], checkpoint.parent,
-               source['config_sha256'], source['prompt_hash'], source.get('stage_input'), chain)
+               source['config_sha256'], source['prompt_hash'], source.get('stage_input'), source.get('refinement'), chain)
         require(key[1] == report['decoder_hash'] and (compare is None or key == compare),
                 'Cannot compare different runs, decoders or evaluation settings')
         compare = key

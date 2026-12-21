@@ -24,6 +24,8 @@ KEYS = ('on_threshold', 'off_threshold', 'max_gap_seconds', 'allow_single_peak')
 
 def precision_recall(pairs):
     """All distinct raw score cutoffs, merging ties before reporting precision."""
+    from .refinement import fused
+    pairs = [(r, fused(raw)) for r, raw in pairs]
     for k, label in enumerate(EVENTS):
         scores, targets = [], []
         for r, raw in pairs:
@@ -120,6 +122,9 @@ def calibrate(directory, out, manifest=MANIFEST, *, folds_dir=None, exploratory=
               decoder=DEFAULT, config=CONFIG):
     require(exploratory == (folds_dir is None), 'Choose either --folds-dir or --exploratory-val')
     pairs, meta = load_split(directory, manifest, 'val' if exploratory else 'train', folds_dir=folds_dir)
+    # Materialize the aligned grid once for all threshold combinations.
+    from .refinement import fused
+    pairs = [(r, fused(raw)) for r, raw in pairs]
     initial, grid = load_config(decoder), load_prompt(config)
     parents = decoder_lineage(decoder, initial)
     if not exploratory:

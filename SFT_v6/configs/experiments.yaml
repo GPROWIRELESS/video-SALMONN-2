@@ -8,7 +8,7 @@ E02a: {extends: E00, window: {window_seconds: 2}}
 E02b: {extends: E00, window: {visual_fps: 60}}
 E02c: {extends: E02b, window: {window_seconds: 2}}
 E02d: {extends: E02c, window: {prediction_stride: 0.25}}
-E03a: {extends: E02c, sampling: {strategy: instance}}
+E03a: {extends: E02c, sampling: {strategy: instance, balance_handover: true}}
 E03b:
   extends: E03a
   legacy: false

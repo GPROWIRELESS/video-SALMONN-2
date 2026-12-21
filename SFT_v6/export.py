@@ -18,6 +18,7 @@ from .timeline import TRACKS, read_json, write_json
 
 def export_record(raw, decoder, directory, context=None):
     meta = raw.metadata
+    require('stage_ablation' not in meta, 'Stage diagnostics cannot be exported')
     rid = meta['recording_id']
     timeline = meta.get('stage_timeline')
     stage = meta.get('stage_metadata')
@@ -39,6 +40,9 @@ def export_record(raw, decoder, directory, context=None):
         write_json(path, export_annotations(combined, mode))
     restored = parse_pair({k: read_json(v) for k, v in paths.items()}, meta['frames'])
     require(restored == combined, 'Export changed Stage or Event intervals')
+    if raw.refined is not None:
+        from .refinement import fused
+        write_json(directory/'fused_window_index.json', fused(raw).windows)
     write_json(directory/'event_segments.json', details)
     write_json(directory/'export_metadata.json', dict(recording_id=rid, stage=stage,
                checkpoint=meta['checkpoint'], weights_sha256=meta['weights_sha256'],

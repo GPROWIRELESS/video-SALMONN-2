@@ -13,7 +13,11 @@ def supervision(target, valid, independent):
     valid = np.asarray(valid, dtype=bool)
     dense = valid[:, None, None]
     cls = masks['classification'] & dense
-    shared = masks['handover_direction'] & cls[..., PAIRED].all(axis=(1, 2))
+    # For a mined handover, either hand selects the one shared direction CE.
+    # Other true handovers in that window also keep their original direction.
+    pair = cls[..., PAIRED]
+    shared = masks['handover_direction'] & (pair.any(axis=(1, 2)) if 'negative_multiplier' in target
+                                             else pair.all(axis=(1, 2)))
     if independent:
         shared = np.zeros_like(shared)
     yield 'single', np.where(cls[..., SINGLE], ids[..., SINGLE], -1)
@@ -26,6 +30,14 @@ def supervision(target, valid, independent):
                                     target[side+'_proximity_id'], -1)
     for name in ('start_distance', 'end_distance', 'continuation', 'temporal_iou'):
         yield name, np.where(masks[name] & dense, ids, -1)
+
+
+def multipliers(target):
+    scale = target.get('negative_multiplier')
+    if scale is None:
+        return {}
+    return dict(single=scale[..., SINGLE], direction=scale[..., PAIRED].max(axis=(1, 2)),
+                fallback=scale[..., PAIRED])
 
 
 def validate_fractions(fractions):
@@ -49,10 +61,19 @@ class EpochNormalization:
         fractions = {} if fractions is None else fractions
         validate_fractions(fractions)
         counts = defaultdict(dict)
+        extra = defaultdict(dict)
         for rid, target, valid in rows:
+            scales = multipliers(target)
             for name, owners in supervision(target, valid, independent):
                 # Use bin 0 for background. Masked positions never enter counts.
                 hist = np.bincount(owners[owners >= 0], minlength=1)
+                if name in scales:
+                    # Record only extra mass. Keep the global fractions and per-instance
+                    # budgets unchanged even when a hard example is repeated.
+                    ids = (owners >= 0) & (scales[name] != 1.)
+                    for owner, delta in zip(owners[ids], scales[name][ids]-1):
+                        bucket = extra[name].setdefault(rid, defaultdict(float))
+                        bucket[int(owner)] += float(delta)
                 prev = counts[name].get(rid)
                 if prev is None:
                     counts[name][rid] = hist
@@ -72,10 +93,14 @@ class EpochNormalization:
                 fraction = pos/max(1, pos+bg)
             self.stats[name] = dict(positive=pos, background=bg, instances=instances,
                                     positive_fraction=fraction)
-            for rid, hist in group.items():
+            denominator = bg + sum(add.get(0, 0.) for add in extra[name].values())
+            for rid, counts_by_id in group.items():
+                hist = counts_by_id.astype(float)
+                for owner, delta in extra[name].get(rid, {}).items():
+                    hist[owner] += delta
                 # Extra trailing zero is indexed by -1 for masked positions.
                 weights = np.zeros(len(hist)+1, dtype=np.float32)
-                weights[0] = (1-fraction)/max(1, bg)
+                weights[0] = (1-fraction)/max(1, denominator)
                 weights[1:-1] = fraction/max(1, instances)/np.maximum(hist[1:], 1)
                 self.tables[name, rid] = weights
 
@@ -88,5 +113,6 @@ class EpochNormalization:
         return cls(rows(), **options)
 
     def weights(self, rid, target, valid):
-        return {name: self.tables[name, rid][owners]
+        scales = multipliers(target)
+        return {name: self.tables[name, rid][owners]*scales.get(name, 1.)
                 for name, owners in supervision(target, valid, self.independent)}

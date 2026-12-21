@@ -87,13 +87,32 @@ def check_lock(path, info, decoder):
             and locked['source'] == info['sources'][0], 'Selection or decoder mismatch')
 
 
+def refinement_comparison(pairs, data):
+    from .refinement import first_pass
+    base = EventMetrics(data.decoder, data.config)
+    for record, raw in pairs:
+        base.add(record, first_pass(raw))
+    before, after = base.summary(), data.summary()
+    changes = {k:after[k]-before[k] for k in ('tp','fp','fn','fp_per_minute')}
+    windows = sum(len(raw.metadata['refinement_indices']) for _, raw in pairs)
+    return dict(first=before, refined=after, delta=changes, windows=windows,
+                per_minute=windows*60/before['video_seconds'],
+                scan_seconds=sum(raw.metadata['scan_seconds'] for _, raw in pairs),
+                refinement_seconds=sum(raw.metadata['refinement_seconds'] for _, raw in pairs),
+                added_candidates=sum(not a['candidate'] and b['candidate']
+                                     for a,b in zip(base.instances, data.instances)),
+                first_funnel=funnel(base.instances), refined_funnel=funnel(data.instances))
+
+
 def evaluate(directory, out, manifest=MANIFEST, decoder_path=DEFAULT, config=CONFIG, split='val', best=None):
     require(split in ('val', 'test'), 'Use validation or locked test only')
     if split == 'test':
         require(best is not None, 'Specify --best to evaluate test')
-    pairs, info = load_split(directory, manifest, split)
+    pairs, info = load_split(directory, manifest, split, allow_diagnostics=split == 'val')
     decoder = load_config(decoder_path)
     info['mode'] = decoder_mode(decoder_path, decoder, info)
+    if any('stage_ablation' in s for s in info['sources']):
+        info['mode'] = 'exploratory'
     if split == 'test':
         check_lock(best, info, decoder)
         info['mode'] = 'locked'
@@ -101,6 +120,8 @@ def evaluate(directory, out, manifest=MANIFEST, decoder_path=DEFAULT, config=CON
     for record, raw in pairs:
         data.add(record, raw)
     with output_directory(out) as work:
+        if split == 'val' and 'refinement' in info['sources'][0]:
+            write_json(work/'refinement_comparison.json', refinement_comparison(pairs, data))
         return write_report(work, data, info)
 
 

@@ -1,6 +1,6 @@
 # SFT_v6 · Event 数据、训练、推理与离线回放
 
-[研究计划](plan/README.md) 的 P2 已完成短窗口、实例采样和边界标签生成。已用 CPU 核对 8 条训练录像和 2 条验证录像。这里的 E00、E02 等名称表示窗口参数，未运行这些模型实验。P3 训练代码已接入，真实 32B 验收暂缓。P4 已完成代码和 CPU 检查，仍待正式 32B Event checkpoint 验收。[P5](plan/p5.md) 已接入离线评估、校准、难负样本挖掘、选模和合并导出。
+[研究计划](plan/README.md) 的 P2 已完成短窗口、实例采样和边界标签生成。已用 CPU 核对 8 条训练录像和 2 条验证录像。这里的 E00、E02 等名称表示窗口参数，未运行这些模型实验。P3 已在 gput063 用两张 L40S 加载真实 32B 并进行固定窗训练，见 [GPU 验收](plan/p3.md)。P4 已完成代码和 CPU 检查，仍待正式 32B Event checkpoint 验收。[P5](plan/p5.md) 已接入离线评估、校准、难负样本挖掘、选模和合并导出。
 
 ## 第六版第一批修复
 
@@ -54,14 +54,14 @@ RESULTS="output/joint_sft_v6/predictions/$(basename "$RUN")/epoch-$EPOCH"
 
 ## P3 实施和验收
 
-**代码已接入，CPU（中央处理器）测试通过，真实 32B 验收暂缓。** 当前 GPU（图形处理器）占用中，全部命令都屏蔽了 GPU。未加载 32B 基座权重，未启动单卡或多卡训练，未生成正式 Event checkpoint（模型检查点）。[逐项状态和下一步验收](plan/p3.md)记录 P3.1 至 P3.12 的结果。
+**真实 32B 双卡验收**　[逐项状态](plan/p3.md)和[训练记录](../output/joint_sft_v6/p3_gpu_4451285/train/training.log)覆盖固定窗口诊断。固定窗检查点只用于验收，不参与正式选模。下表保留早期 CPU 验证记录。
 
 |已执行的检查|结果和范围|
 |---|---|
 |[自动测试日志](../output/joint_sft_v6/p3_cpu/unittest.log)|58 项通过，包含原有 35 项。新测试覆盖 Event 输出、可见端点掩码、空监督、双手方向、Stage 缺失与扰动、缓存、训练及续训|
 |[真实数据预处理](../output/joint_sft_v6/p3_cpu/report.json)|录像 `35892_1` 的 8 个固定窗中有 4 个正窗、4 个背景窗。每窗 120 帧，10 个查询，30 个读出位置。使用本地 32B 分词器和视频处理器，核对 384 个 Stage LoRA（低秩适配）张量的名称和形状|
 |[缩小模型](test/tiny.py)及[训练测试](test/test_train.py)|用本地 SALMONN 模型类构建随机初始化的两层语言模型。真实视频集成测试用 64×64、每秒 4 帧，跑完 8 窗、两次优化器更新、固定窗指标、日志及临时存档。另测恢复模型、优化器、调度器和随机数状态|
-|[双进程测试](../output/joint_sft_v6/p3_cpu/ddp.log)|两个 CPU 进程通过 Gloo 通信后端执行两次更新。两边的方向分类头均发生变化且权重完全一致。真实多卡通信、显存峰值和吞吐仍待验证|
+|[双进程测试](../output/joint_sft_v6/p3_cpu/ddp.log)|两个 CPU 进程通过 Gloo 通信后端执行两次更新。两边的方向分类头均发生变化且权重完全一致。这项检查只覆盖 CPU 数据并行|
 
 ### 复核 CPU 结果
 
@@ -82,18 +82,22 @@ CUDA_VISIBLE_DEVICES="" OMP_NUM_THREADS=1 GLOO_SOCKET_IFNAME=lo .venv/bin/python
 - [Stage 融合](context_encoder.py)默认 `stage.mode: none`。设为 `predicted` 时，在 `stage.caches` 列出覆盖训练录像的四个折外预测缓存目录。`text` 和 `numeric` 可分别开启。两路共享整窗随机丢弃和时间偏移，缺失时门控贡献为零。`shuffled` 把 Stage 查询在同一录像内循环平移半条录像做时间错配对照。真实折外预测尚未生成，当前用模拟上下文验证。Stage 初始化和 Stage 上下文是两个独立开关。
 - [视觉缓存](visual_cache.py)默认关闭。配置 `cache.ram_mb` 控制内存上限，`cache.directory` 开启磁盘缓存。只保存冻结视觉特征及多层特征。磁盘目录没有自动清理，启用前需核算空间。
 
-### GPU 空闲后待执行
+### 双卡训练与推理
 
-以下命令仅供后续验收，本轮未执行。先用 [固定窗口配置](configs/p3_smoke.yaml) 检查真实权重、前后向、梯度和显存。默认从第一条训练录像选择 8 个窗口，允许 `--recording` 指定完整录像编号。固定集合复用同一规则网格，独立于正式实例采样预算。
+32B 默认使用 `model_parallel_gpus: 2`。分配两张可见 GPU 后，用一个 Python 进程启动。单个模型的前 29 层在逻辑 GPU 0，后 35 层在 GPU 1。视觉编码器、最终归一化和预测头留在 GPU 0。每个窗口依次经过两卡，梯度沿相反方向传播。两卡分担同一窗口，有效批量仍按单进程计算。
+
+[验证和测试](predict.py)从训练配置读取卡数，沿用同一加载函数，入口设备为 `cuda:0`。双卡模式会拒绝设备数不符或多进程启动。需要单卡或传统 DDP（每卡完整模型）时显式设置 `model_parallel_gpus: 1`，每卡须能容纳完整基座和激活。使用 Slurm 时保留分配的设备映射。
+
+以下命令在新目录复核第一条训练录像的 8 个固定窗口，可用 `--recording` 选择其他训练录像。缓存上限 2048 MiB，分配在主机内存。
 
 ```bash
 .venv/bin/python -B -m SFT_v6.train --config SFT_v6/configs/p3_smoke.yaml \
-  --out output/joint_sft_v6/p3_smoke_32b --epochs 1
+  --out output/joint_sft_v6/p3_smoke_32b --epochs 5
 ```
 
-首轮通过后另开目录做固定 8–16 窗过拟合检查。对比 `fixed-0.json` 与每轮 `fixed-N.json` 的正负例概率、端点绝对误差和跨窗判断准确率。还需对比缓存开关、验证多卡、测量显存和吞吐。正式训练未排期。
+查看 `training.log` 的梯度、显存和缓存计数，`timing-N.json` 的训练吞吐，以及 `fixed-N.json` 的同窗正负概率、端点误差和跨窗判断准确率。固定窗检查独立于正式实例采样预算。
 
-[训练入口](train.py)支持 `--base` 原始基座或 `--init-adapter` 指定 Stage LoRA。主清单默认解析 32B（约 320 亿参数）、8 FPS（每秒 8 帧）Stage 的最佳检查点，本次核对为第 4 轮。折内运行使用 `--base`，或配置 `stage_init_epoch` 并直接指定本折对应的轮次目录。多卡使用 `torchrun --nproc-per-node=<卡数> -m SFT_v6.train`，每卡完整加载一个模型副本。每轮写入 [Event 检查点](checkpoint.py)。`--resume` 从同目录最近完整轮次恢复，要求配置、目标总轮数、数据清单和进程数一致。Stage 仅记录引用。P4 负责解码，P5 负责正式评估和选模。
+[训练入口](train.py)支持 `--base` 原始基座或 `--init-adapter` 指定 Stage LoRA。主清单默认解析 32B（约 320 亿参数）、8 FPS（每秒 8 帧）Stage 的最佳检查点，本次核对为第 4 轮。折内运行使用 `--base`，或配置 `stage_init_epoch` 并直接指定本折对应的轮次目录。双卡模型并行时同一检查点保存两张卡的随机数状态。每轮写入 [Event 检查点](checkpoint.py)。`--resume` 从同目录最近完整轮次恢复，要求配置、目标总轮数、数据清单和进程数一致。Stage 仅记录引用。P4 负责解码，P5 负责正式评估和选模。
 
 
 ## P2 检查结果

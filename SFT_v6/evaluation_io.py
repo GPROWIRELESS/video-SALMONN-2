@@ -58,7 +58,7 @@ def check_record(record, raw):
         require(meta['recording_id'] == rid and meta['prediction_source'] == expected
                 and meta['dataset_split'] == record['split'] and 'stage_probabilities' in m
                 and meta['video_sha256'] == digest(video), f'{rid}: invalid Stage source')
-    elif m['stage_mode'] != 'none':
+    elif m['stage_mode'] != 'none' and m.get('stage_ablation') not in ('empty', 'oracle'):
         raise ValueError(f'{rid}: missing Stage input')
 
 
@@ -79,6 +79,11 @@ def training_config(meta, expected, expected_digest):
     for key in ('resolution', 'visual_context', 'model', 'legacy', 'localization'):
         if key in config:
             require(meta.get(key) == config[key], f'Wrong inference {key}')
+    if meta['legacy']:
+        require(meta.get('sampling_strategy', 'legacy') == config.get('sampling', {}).get('strategy', 'legacy'),
+                'Wrong legacy inference grid')
+    if 'refinement' in meta:
+        require(config.get('refinement') == meta['refinement'], 'Wrong refinement settings')
     if 'independent_handover' in config:
         require(meta['independent_handover'] == (config['legacy'] or config['independent_handover']),
                 'Wrong handover policy')
@@ -118,7 +123,7 @@ def fold_settings(cfg, checkpoint):
     return prompt_hash(settings)
 
 
-def load_split(directory, manifest_path, split, *, folds_dir=None):
+def load_split(directory, manifest_path, split, *, folds_dir=None, allow_diagnostics=False):
     """Require exact coverage. OOF input is a parent with fold-N/<recording>/ archives."""
     primary = load_manifest(manifest_path)
     require(not primary['all_train'] and (not primary.get('oof') or
@@ -144,6 +149,12 @@ def load_split(directory, manifest_path, split, *, folds_dir=None):
             raw = Predictions.load(path)
             rid = raw.metadata['recording_id']
             require(rid in expected and rid not in group, 'Unexpected split or duplicate prediction')
+            if 'stage_ablation' in raw.metadata:
+                from .context_ablation import DIAGNOSTICS
+                require(split == 'val' and allow_diagnostics and raw.metadata['stage_mode'] == 'predicted'
+                        and raw.metadata['stage_ablation'] in DIAGNOSTICS, 'Stage diagnostic only')
+                if raw.metadata['stage_ablation'] == 'shuffled_video':
+                    require(raw.metadata.get('stage_donor') in expected - {rid}, 'Invalid Stage donor')
             check_record(records[rid], raw)
             group[rid] = raw
         require(group and set(group) == expected, 'Incomplete split predictions')
@@ -151,7 +162,7 @@ def load_split(directory, manifest_path, split, *, folds_dir=None):
         fields = ('checkpoint', 'config_sha256', 'weights_sha256', 'prompt_hash', 'stage_mode',
                   'window', 'legacy', 'independent_handover')
         fields += ('resolution', 'visual_context', 'model', 'training_manifest_sha256')
-        fields += ('localization',)
+        fields += ('localization', 'refinement', 'stage_ablation', 'sampling_strategy')
         source = {k: metas[0].get(k) for k in fields if k in metas[0]}
         require(all(all(m.get(k) == source.get(k) for k in fields) for m in metas), 'Mixed checkpoints')
         cfg = training_config(metas[0], training, digest(training_path))
@@ -175,7 +186,7 @@ def load_split(directory, manifest_path, split, *, folds_dir=None):
                 source['stage_input'] = stages[0]
         if sources:
             for key in ('stage_mode', 'window', 'legacy', 'independent_handover', 'prompt_hash',
-                        'training_settings_hash', 'stage_settings'):
+                        'training_settings_hash', 'stage_settings', 'refinement', 'localization'):
                 require(source.get(key) == sources[0].get(key), 'Mixed fold settings')
         sources.append(source)
         pairs.extend((records[k], group[k]) for k in sorted(group))

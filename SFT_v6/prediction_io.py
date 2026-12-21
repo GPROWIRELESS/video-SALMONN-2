@@ -7,6 +7,7 @@ import numpy as np
 from .event_dataset import EventDataset
 from .joint_data import EVENTS, STAGES, validate_target
 from .stage_context import StageContext, digest
+from .sampler import SamplingConfig
 from .targets import HANDOVERS
 from .timeline import TRACKS, read_json, write_json
 from .windows import WindowConfig, time_axis
@@ -50,6 +51,7 @@ class Predictions:
     times: np.ndarray
     windows: list
     arrays: dict
+    refined: dict | None = None
 
     @classmethod
     def from_dataset(cls, ds, arrays, *, independent_handover=False, **provenance):
@@ -57,6 +59,8 @@ class Predictions:
             raise ValueError('Expected one unlabeled recording')
         rid, times = next(iter(ds.times.items()))
         legacy = ds.legacy is not None
+        if legacy and ds.sampling.strategy == 'instance':
+            provenance['sampling_strategy'] = 'instance'
         metadata = dict(schema=1, recording_id=rid, frames=len(times)-1, window=asdict(ds.config),
                         legacy=legacy, independent_handover=legacy or independent_handover,
                         **ORDER, **provenance)
@@ -83,12 +87,27 @@ class Predictions:
         if dataset is None:
             rid = m['recording_id']
             dataset = EventDataset([dict(id=rid)], 'inference', WindowConfig(**m['window']),
-                                   times_by_id={rid: axis}, legacy=m['legacy'])
+                                   times_by_id={rid: axis}, legacy=m['legacy'],
+                                   sampling=SamplingConfig(strategy=m.get('sampling_strategy')))
         expected = [q for s in dataset.samples for q in s.window.query_frames]
         frames = a['query_frames']
         if (self.windows != window_index(dataset.samples) or not np.issubdtype(frames.dtype, np.integer)
                 or not np.array_equal(frames, expected) or np.any(np.diff(frames) <= 0)):
             raise ValueError('Missing, duplicate or misaligned queries/windows')
+        self._outputs(a)
+        if ('refinement' in m) != (self.refined is not None):
+            raise ValueError('Incomplete refinement archive')
+        if self.refined is not None:
+            from .refinement import fine_windows
+            expected = [q for w in fine_windows(self) for q in w.query_frames]
+            frames = self.refined['query_frames']
+            if (m['legacy'] or not m['refinement']['enabled'] or not np.issubdtype(frames.dtype, np.integer)
+                    or not np.array_equal(frames, expected) or not 0 < m['refinement']['fusion_weight'] < 1):
+                raise ValueError('Incompatible refinement grid')
+            self._outputs(self.refined)
+
+    def _outputs(self, a):
+        m, frames = self.metadata, a['query_frames']
         shapes = LEGACY_SHAPES if m['legacy'] else V6_SHAPES
         if set(a) != {'query_frames', *shapes}:
             raise ValueError('Unexpected model output fields')
@@ -114,17 +133,25 @@ class Predictions:
         np.save(root/RAW_FILES[0], self.times, allow_pickle=False)
         write_json(root/RAW_FILES[1], self.windows)
         np.savez_compressed(root/RAW_FILES[2], **self.arrays)
+        files = list(RAW_FILES)
+        if self.refined is not None:
+            np.savez_compressed(root/'refinement.npz', **self.refined)
+            files.append('refinement.npz')
         write_json(root/'metadata.json', dict(self.metadata,
-                   files={name: digest(root/name) for name in RAW_FILES}))
+                   files={name: digest(root/name) for name in files}))
 
     @classmethod
     def load(cls, directory):
         root = Path(directory)
         meta = read_json(root/'metadata.json')
-        if meta.pop('files') != {name: digest(root/name) for name in RAW_FILES}:
+        files = list(RAW_FILES) + (['refinement.npz'] if 'refinement' in meta else [])
+        if meta.pop('files') != {name: digest(root/name) for name in files}:
             raise ValueError('Damaged query archive')
         with np.load(root/RAW_FILES[2], allow_pickle=False) as data:
             raw = cls(meta, np.load(root/RAW_FILES[0], allow_pickle=False),
                       read_json(root/RAW_FILES[1]), dict(data))
+        if 'refinement' in meta:
+            with np.load(root/'refinement.npz', allow_pickle=False) as data:
+                raw.refined = dict(data)
         raw.validate()
         return raw

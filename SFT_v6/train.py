@@ -7,20 +7,21 @@ import math
 import os
 from pathlib import Path
 import random
+from time import perf_counter
 
 import torch
 import torch.distributed as dist
 from torch.nn.parallel import DistributedDataParallel
 
 from . import checkpoint
-from .context_encoder import condition
+from .context_encoder import condition_item
 from .event_dataset import EventDataset, open_video
 from .event_loss import event_loss
 from .event_model import EventModel
 from .joint_data import OUTPUT
 from .legacy_event import legacy_loss, legacy_weights
 from .loss_normalization import EpochNormalization, validate_fractions
-from .model_runtime import init_adapter_info, load_backbone, resolve_model
+from .model_runtime import init_adapter_info, load_backbone, placement, resolve_model
 from .preflight import load_contexts, prepare
 from .prompt_loader import load_prompt, prompt_hash, save_prompt
 from .sampler import SamplingConfig, positive_query_counts
@@ -106,6 +107,7 @@ def build(config, prompt, device, resume=False):
     backbone = load_backbone(config, device, None if resume else config['init_adapter'])
     stage = config['stage']
     return EventModel(backbone, processor, cache=VisualCache(**config['cache']),
+                      local_radius=stage.get('local_radius', 0.),
                       numeric=stage['mode'] != 'none' and stage['numeric'],
                       independent_handover=config['independent_handover'])
 
@@ -131,6 +133,32 @@ def sample_indices(count, rank, size, epoch):
     return [i if i < count else (i-count+epoch) % count for i in range(rank, padded, size)]
 
 
+def epoch_subset(ds, config, step, epoch, size):
+    maximum, accum = config['training']['max_updates'], config['accumulation']
+    if maximum is not None and (maximum-step)*size*accum < len(ds):
+        # Normalize only over the global samples used in this partial epoch.
+        from copy import copy
+        ds = copy(ds)
+        if ds.legacy and config['sampling'].get('strategy') == 'legacy':
+            # V5 groups windows by recording, so truncating the prefix biases the last epoch.
+            ds.samples = list(ds.samples)
+            random.Random(config['seed']+epoch).shuffle(ds.samples)
+        ds.samples = ds.samples[:(maximum-step)*size*accum]
+        if ds.counts:
+            ds.counts = positive_query_counts(ds.samples, ds.instances)
+    return ds
+
+
+def sampling_report(ds):
+    counts = Counter(s.sample_type for s in ds.samples)
+    anchors = Counter(ds.instances[s.recording_id][s.instance_id-1].label for s in ds.samples if s.instance_id)
+    covered = {(s.recording_id, s.instance_id) for s in ds.samples if s.instance_id}
+    return dict(total=len(ds), counts=counts, fine=sum(s.fine for s in ds.samples),
+                covered_anchors=len(covered), anchors_by_class=anchors,
+                hard_by_class=Counter(s.hard_label for s in ds.samples if s.hard_label),
+                fractions={k: n/len(ds) for k, n in counts.items()})
+
+
 def train_epoch(model, ds, config, optimizer, scheduler, step, epoch, rank=0, size=1, log=None,
                 normalization_log=None):
     model.train()
@@ -138,13 +166,8 @@ def train_epoch(model, ds, config, optimizer, scheduler, step, epoch, rank=0, si
     maximum = config['training']['max_updates']
     if maximum is not None and step >= maximum:
         return step
-    if maximum is not None and (maximum-step)*size*accum < len(ds):
-        # Normalize only over the global samples used in this partial epoch.
-        from copy import copy
-        ds = copy(ds)
-        ds.samples = ds.samples[:(maximum-step)*size*accum]
+    ds = epoch_subset(ds, config, step, epoch, size)
     indices = sample_indices(len(ds), rank, size, epoch)
-    stage_options = {k: v for k, v in config['stage'].items() if k != 'caches'}
     weights = legacy_weights(ds) if ds.legacy else None
     if not ds.legacy:
         normalization = EpochNormalization.from_dataset(
@@ -165,8 +188,7 @@ def train_epoch(model, ds, config, optimizer, scheduler, step, epoch, rank=0, si
             if rid not in readers:
                 readers[rid] = open_video(ds.videos[rid], config['resolution'])
                 identities[rid] = identity(ds.videos[rid])
-            text, numeric = condition(ds.stage_contexts.get(rid), inputs['queries']['timestamps'],
-                                      training=True, rng=random, **stage_options)
+            text, numeric = condition_item(ds, item, config, training=True, rng=random)
             sync = model.no_sync() if size > 1 and i+1 < len(batch) else nullcontext()
             with sync:
                 out = model(inputs, readers[rid], identities[rid], text, numeric)
@@ -198,13 +220,14 @@ def train_epoch(model, ds, config, optimizer, scheduler, step, epoch, rank=0, si
 @torch.no_grad()
 def fixed_metrics(model, ds, config):
     """Evaluate the fixed training windows without augmentation or interval decoding."""
+    from .audit import average_precision
     model.eval()
-    options = {k: v for k, v in config['stage'].items() if k != 'caches'}
     rid = ds.samples[0].recording_id
     reader = open_video(ds.videos[rid], config['resolution'])
     video = identity(ds.videos[rid])
     sums = defaultdict(float)
     counts = defaultdict(int)
+    queries = []
 
     def collect(name, values, mask):
         selected = values[mask]
@@ -213,12 +236,13 @@ def fixed_metrics(model, ds, config):
 
     for item in ds:
         t, x = item['targets'], item['inputs']
-        text, values = condition(ds.stage_contexts.get(rid), x['queries']['timestamps'], **options)
+        text, values = condition_item(ds, item, config)
         out = model(x, reader, video, text, values)
         probs = out['probabilities']
         inside = torch.as_tensor(t['is_query_inside_event'], device=probs.device)
         collect('positive_probability', probs, inside)
         collect('negative_probability', probs, ~inside)
+        queries.extend(zip(probs.flatten().tolist(), inside.flatten().tolist()))
         for key, field, valid in [('seconds_since_start', 'seconds_since_event_start', 'start_distance'),
                                    ('seconds_until_end', 'seconds_until_event_end', 'end_distance')]:
             error = (out[key] - torch.as_tensor(t[field], device=probs.device)).abs()
@@ -228,7 +252,14 @@ def fixed_metrics(model, ds, config):
             label = torch.as_tensor(t[flag], device=probs.device)
             collect('continuation_accuracy', ((out[key] >= 0) == label).float(), inside)
     model.train()
-    return {key: sums[key]/n for key, n in counts.items() if n}
+    stats = {key: sums[key]/n for key, n in counts.items() if n}
+    # These count hand/class queries on the fixed windows, not decoded intervals.
+    stats.update(query_tp=sum(p >= .5 and y for p, y in queries),
+                 query_predicted=sum(p >= .5 for p, _ in queries),
+                 query_support=counts['positive_probability'])
+    if stats['query_support']:
+        stats['query_ap'] = average_precision(queries)
+    return stats
 
 
 def run(args, device, rank=0, size=1):
@@ -237,6 +268,8 @@ def run(args, device, rank=0, size=1):
                            experiment=getattr(args, 'experiment', None), max_updates=getattr(args, 'max_updates', None))
     config.update(epochs=args.epochs, world_size=size)
     manifest, records, contexts = prepare(config, args.manifest, args.recording)
+    if device.type == 'cuda' and config['model_parallel_gpus'] == 2:
+        placement(config, device)  # Fail before creating a run directory for an invalid launch.
     stage = config['stage']
     prompt_path = args.prompt or HERE/'prompts'/('v5_32b' if config['legacy'] else 'v6_32b')/'event.yaml'
     prompt = load_prompt(prompt_path)
@@ -276,6 +309,16 @@ def run(args, device, rank=0, size=1):
     def log(index, stats):
         if device.type == 'cuda':
             stats['peak_gib'] = torch.cuda.max_memory_allocated(device)/1024**3
+            if index == 1 or config['fixed_windows']:
+                stats['head_grad_norm'] = torch.stack([p.grad.norm() for p in model.heads.parameters()
+                                                       if p.grad is not None]).norm().item()
+            if config.get('model_parallel_gpus') == 2:
+                for gpu in (0, 1):
+                    stats[f'peak_gib_gpu{gpu}'] = torch.cuda.max_memory_allocated(gpu)/1024**3
+                    if index == 1 or config['fixed_windows']:
+                        grads = [p.grad.norm() for p in model.backbone.parameters()
+                                 if p.device.index == gpu and p.grad is not None]
+                        stats[f'lora_grad_norm_gpu{gpu}'] = torch.stack(grads).norm().item()
         stats.update(cache_hits=model.cache.hits, cache_misses=model.cache.misses)
         for key, value in stats.items():
             writer.add_scalar('train/'+key, value, index)
@@ -297,17 +340,20 @@ def run(args, device, rank=0, size=1):
                 break
             if epoch:
                 ds = dataset(config, records, contexts, epoch, ds.times)
-            if rank == 0 and config['sampling'].get('hard_negative_fraction'):
-                counts = Counter(sample.sample_type for sample in ds.samples)
-                write_json(out/f'sampling-{epoch+1}.json',
-                           dict(total=len(ds), counts=counts,
-                                fractions={k: n/len(ds) for k, n in counts.items()}))
+            if rank == 0:
+                actual = epoch_subset(ds, config, step, epoch, size)
+                write_json(out/f'sampling-{epoch+1}.json', sampling_report(actual))
+            begin = perf_counter()
             step = train_epoch(wrapped, ds, config, optimizer, scheduler, step, epoch, rank, size,
                                log if writer else None,
                                normalization_log=(lambda stats: write_json(
                                    out/f'normalization-{epoch+1}.json', stats)) if rank == 0 else None)
+            if rank == 0:
+                elapsed = perf_counter() - begin
+                write_json(out/f'timing-{epoch+1}.json', dict(training_seconds=elapsed,
+                           windows=len(actual), windows_per_second=len(actual)/elapsed))
             diagnose(epoch+1)
-            local = checkpoint.rng_state(device)
+            local = checkpoint.rng_state(device, config.get('model_parallel_gpus', 1))
             states = [local]*size
             if size > 1:
                 dist.all_gather_object(states, local)

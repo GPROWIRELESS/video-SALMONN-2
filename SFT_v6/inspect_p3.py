@@ -41,15 +41,14 @@ def inspect(config, manifest, recording=None, prompt_path=None):
     processor = VideoProcessor(config['model'], config['resolution'], prompt, config['legacy'])
     samples = []
     readers = {}
-    from .context_encoder import condition
+    from .context_encoder import condition_item
     for i in range(config['fixed_windows'] or 1):
         item = ds[i]
         inputs, rid = item['inputs'], item['recording_id']
         if rid not in readers:
             readers[rid] = open_video(ds.videos[rid], config['resolution'])
+        text, _ = condition_item(ds, item, config)
         views = {**inputs.get('views', {}), 'local': inputs['visual']}
-        text, _ = condition(contexts.get(rid), inputs['queries']['timestamps'],
-                            **{k: v for k, v in config['stage'].items() if k != 'caches'})
         encoded, positions = processor.inputs(views, inputs['queries'], text)
         patches = [len(processor.pixels(readers[rid], v)) for v in views.values()]
         if patches != encoded['video_grid_thw'].prod(1).tolist():
@@ -63,7 +62,7 @@ def inspect(config, manifest, recording=None, prompt_path=None):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--config', type=Path, default=HERE/'configs/p3_smoke.yaml')
+    parser.add_argument('--config', type=Path)
     parser.add_argument('--experiment')
     parser.add_argument('--max-updates', type=int)
     parser.add_argument('--manifest', type=Path, default=OUTPUT/'manifest.json')
@@ -74,7 +73,8 @@ def main():
     source.add_argument('--base', action='store_true')
     source.add_argument('--init-adapter', type=Path)
     args = parser.parse_args()
-    config = configuration(args.config, base=args.base, init_adapter=args.init_adapter,
+    default = 'p3_event_32b.yaml' if args.experiment else 'p3_smoke.yaml'
+    config = configuration(args.config or HERE/'configs'/default, base=args.base, init_adapter=args.init_adapter,
                            experiment=args.experiment, max_updates=args.max_updates)
     report = inspect(config, args.manifest, args.recording, args.prompt)
     if args.out:

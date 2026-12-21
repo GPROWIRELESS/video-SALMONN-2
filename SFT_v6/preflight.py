@@ -128,6 +128,11 @@ def prepare(config, manifest_path, recording=None):
         config['hard_negative_sha256'] = digest(negatives)
         mined = read_json(negatives)
         info = mined.get('provenance', {})
+        if config.get('experiment') in ('E07', 'E07r'):
+            require(mined['mining'].get('class_aware') and mined['mining'].get('match_stage'),
+                    'E07 requires class-aware, Stage-matched mining')
+        require(not any('stage_ablation' in s for s in info.get('sources', [])),
+                'Diagnostic Stage inputs cannot be mined')
         require(info.get('manifest_sha256') == config['manifest_sha256']
                 and info.get('split') == 'train' and info.get('recordings') == sorted(r['id'] for r in records),
                 'Different training manifest for hard negatives')

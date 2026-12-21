@@ -41,6 +41,8 @@ def resolve(path=DEFAULT, experiment=None, max_updates=None):
         merge(cfg, override)
     if experiment:
         cfg['experiment'] = experiment
+    if type(cfg['model_parallel_gpus']) is not int or cfg['model_parallel_gpus'] not in (1, 2):
+        raise ValueError('model_parallel_gpus must be 1 or 2')
     train = cfg['training']
     if max_updates is not None:
         train['max_updates'] = max_updates

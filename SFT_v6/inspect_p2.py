@@ -150,6 +150,9 @@ def sampling_statistics(ds):
             anchors[rid, sample.instance_id] += 1
             views[sample.anchor_type] += 1
             anchor_classes[ds.instances[rid][sample.instance_id-1].label] += 1
+        elif sample.hard_label:
+            require(not t['is_query_inside_event'][..., EVENTS.index(sample.hard_label)].any(),
+                    'Targeted negative contains a positive of the mined class')
         else:
             require(not ids.any(), 'Background contains positives')
         for i in np.unique(ids[ids > 0]):

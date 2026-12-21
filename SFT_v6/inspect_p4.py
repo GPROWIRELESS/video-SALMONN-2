@@ -51,7 +51,20 @@ def ideal_predictions(axis, instances, config=WindowConfig(), rid='ideal'):
     return Predictions.from_dataset(ds, arrays, ideal_targets=True)
 
 
-def check_labels(manifest, config):
+def ideal_refinement(raw, instances, policy):
+    from .refinement import fine_config, select_windows
+    from .windows import regular_windows
+    grid = regular_windows(raw.times, fine_config(policy))
+    indices = select_windows(raw, grid, policy)
+    raw.metadata.update(refinement=policy, refinement_indices=indices, refinement_seconds=0., scan_seconds=0.)
+    full = ideal_predictions(raw.times, instances, fine_config(policy))
+    chosen = set(indices)
+    keep = np.concatenate([np.full(len(w.query_frames), i in chosen) for i,w in enumerate(grid)])
+    raw.refined = {key:values[keep] for key,values in full.arrays.items()}
+    raw.validate()
+
+
+def check_labels(manifest, config, *, refinement=False):
     from .event_dataset import open_video, video_times
     report = dict(source='ideal_targets_only', recordings=[], counts={})
     for rec in read_json(manifest)['recordings']:
@@ -61,6 +74,11 @@ def check_labels(manifest, config):
         axis = video_times(open_video(rec['video']), rec['frames'])
         instances = event_instances(rec['target'])
         raw = ideal_predictions(axis, instances, rid=rec['id'])
+        if refinement:
+            from .experiment_config import resolve
+            from .refinement import fused
+            ideal_refinement(raw, instances, resolve(experiment='E07r')['refinement'])
+            raw = fused(raw)
         details, _, diagnostics = decode(raw, config)
         expected = Counter((hand, e.label, e.start_frame, e.end_frame) for e in instances for hand in e.hands)
         actual = Counter((hand, r['label'], *r['frame_number']) for hand in TRACKS for r in details[hand])
@@ -81,6 +99,10 @@ def check_labels(manifest, config):
 def check_archive(path):
     raw = Predictions.load(path)
     details, events, stats = decode(raw, load_config(path/'decoder_config.yaml'))
+    if raw.refined is not None:
+        from .refinement import fused
+        if fused(raw).windows != read_json(path/'fused_window_index.json'):
+            raise ValueError('Inconsistent refinement window index')
     for file, result in [('events.json', events), ('event_segments.json', details), ('diagnostics.json', stats)]:
         if result != read_json(path/file):
             raise ValueError(f'Inconsistent replay for {path/file}')
@@ -92,15 +114,18 @@ def main():
     source = parser.add_mutually_exclusive_group(required=True)
     source.add_argument('--input', type=Path)
     source.add_argument('--ideal-manifest', type=Path)
+    parser.add_argument('--ideal-refinement', action='store_true')
     parser.add_argument('--decoder', type=Path, default=DEFAULT)
     parser.add_argument('--out', type=Path)
     args = parser.parse_args()
     if args.out and args.out.exists():
         parser.error('Choose a new report file')
     if args.input:
+        if args.ideal_refinement:
+            parser.error('--ideal-refinement requires --ideal-manifest')
         report = dict(recordings=[check_archive(p) for p in archives(args.input)])
     else:
-        report = check_labels(args.ideal_manifest, load_config(args.decoder))
+        report = check_labels(args.ideal_manifest, load_config(args.decoder), refinement=args.ideal_refinement)
     if args.out:
         write_json(args.out, report)
     print(json.dumps(report.get('counts', report), indent=2))

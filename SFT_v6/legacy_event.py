@@ -14,7 +14,7 @@ def legacy_weights(dataset):
     schedule = defaultdict(list)
     for sample in dataset.samples:
         schedule[sample.recording_id].append(sample.window)
-    records = [dict(id=k, target=v) for k, v in dataset.legacy_targets.items()]
+    records = [dict(id=k, target=v) for k, v in dataset.legacy_targets.items() if k in schedule]
     # V5 windows expose .queries, P2 windows expose .query_frames.
     from types import SimpleNamespace
     windows = {r: [SimpleNamespace(queries=w.query_frames) for w in ws] for r, ws in schedule.items()}

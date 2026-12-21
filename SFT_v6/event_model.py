@@ -9,7 +9,7 @@ from .visual_cache import VisualCache, cache_key
 
 
 class EventModel(nn.Module):
-    def __init__(self, backbone, processor, *, numeric=True, independent_handover=False, cache=None):
+    def __init__(self, backbone, processor, *, numeric=True, independent_handover=False, cache=None, local_radius=0.):
         super().__init__()
         self.backbone = backbone
         self.processor = processor
@@ -19,7 +19,7 @@ class EventModel(nn.Module):
         width = base.config.text_config.hidden_size
         device = base.lm_head.weight.device
         self.heads = (LegacyHeads(width, processor.choices) if processor.legacy else EventHeads(width)).to(device)
-        self.context = ContextEncoder(width).to(device) if numeric and not processor.legacy else None
+        self.context = ContextEncoder(width, local_radius=local_radius).to(device) if numeric and not processor.legacy else None
         self.train()
 
     def train(self, mode=True):

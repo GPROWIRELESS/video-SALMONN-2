@@ -22,6 +22,9 @@ def write_results(raw, config, directory, *, save_raw=False, source=None):
             raw.save(work)
         else:
             work.mkdir()
+        if raw.refined is not None:
+            from .refinement import fused
+            write_json(work/'fused_window_index.json', fused(raw).windows)
         if source:
             diagnostics['source'] = str(Path(source).resolve())
         save_prompt(work/'decoder_config.yaml', config)
@@ -42,7 +45,7 @@ def archives(directory):
     return found
 
 
-def replay(directory, out, config):
+def replay(directory, out, config, *, first=False):
     source, out = Path(directory).resolve(), Path(out).resolve()
     if out.is_relative_to(source):
         raise ValueError('Replay output must be outside the source archive')
@@ -50,6 +53,9 @@ def replay(directory, out, config):
     out.mkdir(parents=True, exist_ok=False)
     for path in paths:
         raw = Predictions.load(path)
+        if first:
+            from .refinement import first_pass
+            raw = first_pass(raw)
         print(write_results(raw, config, out/path.name, source=path))
 
 
@@ -58,8 +64,9 @@ def main():
     parser.add_argument('--input', type=Path, required=True)
     parser.add_argument('--out', type=Path, required=True)
     parser.add_argument('--decoder', type=Path, default=DEFAULT)
+    parser.add_argument('--first-pass', action='store_true')
     args = parser.parse_args()
-    replay(args.input, args.out, load_config(args.decoder))
+    replay(args.input, args.out, load_config(args.decoder), first=args.first_pass)
 
 
 if __name__ == '__main__':
