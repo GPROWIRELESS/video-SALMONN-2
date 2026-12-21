@@ -51,7 +51,7 @@ def _proximity(query_times, boundary, sigma, neighbors):
     return score
 
 
-def event_targets(times, window, instances, boundary_sigma=.05, positive_counts=None):
+def event_targets(times, window, instances, boundary_sigma=.05, positive_counts=None, *, full=False):
     """All dense arrays are [query, hand, class] except the shared direction [query].
 
     Distances use source PTS of inclusive endpoint frames. Each visible endpoint has
@@ -70,6 +70,10 @@ def event_targets(times, window, instances, boundary_sigma=.05, positive_counts=
         'event_start_proximity_score', 'event_end_proximity_score',
         'seconds_since_event_start', 'seconds_until_event_end', 'instance_positive_weight')})
     out['instance_id'] = np.zeros(shape, dtype=np.int64)
+    # A soft peak can lie outside the active interval. Record its own owner,
+    # including the winner when two same-class Gaussian tails overlap.
+    for side in ('start', 'end'):
+        out[f'{side}_proximity_id'] = np.zeros(shape, dtype=np.int64)
     direction = np.zeros(len(frames), dtype=np.int64)
     direction_valid = np.ones(len(frames), dtype=bool)
     for event in instances:
@@ -100,22 +104,25 @@ def event_targets(times, window, instances, boundary_sigma=.05, positive_counts=
             out['event_end_in_visual_window'][active] = end_in_window
             out['event_continues_before_window'][active] = not start_in_window
             out['event_continues_after_window'][active] = not end_in_window
-            if start_in_window:
+            if start_in_window or full:
                 out['seconds_since_event_start'][active] = pts[inside]-start_pts
-            if end_in_window:
+            if end_in_window or full:
                 out['seconds_until_event_end'][active] = end_pts-pts[inside]
             for name, visible, boundary in (
                     ('event_start_proximity_score', start_in_window, start_pts),
                     ('event_end_proximity_score', end_in_window, end_pts)):
                 if visible:
                     scores = out[name][:, h, col]
-                    np.maximum(scores, _proximity(pts, boundary, boundary_sigma, neighbors), out=scores)
+                    proposal = _proximity(pts, boundary, boundary_sigma, neighbors)
+                    owner = 'start_proximity_id' if name == 'event_start_proximity_score' else 'end_proximity_id'
+                    out[owner][proposal > scores, h, col] = event.instance_id
+                    np.maximum(scores, proposal, out=scores)
     out.update(handover_direction=direction, handover_direction_valid=direction_valid)
     out['loss_mask'] = dict(
         classification=np.ones(shape, bool),
         boundary_proximity=np.ones(shape, bool),
-        start_distance=out['event_start_in_visual_window'],
-        end_distance=out['event_end_in_visual_window'],
+        start_distance=out['is_query_inside_event' if full else 'event_start_in_visual_window'],
+        end_distance=out['is_query_inside_event' if full else 'event_end_in_visual_window'],
         continuation=out['is_query_inside_event'],
         temporal_iou=out['event_start_in_visual_window'] & out['event_end_in_visual_window'],
         handover_direction=direction_valid)

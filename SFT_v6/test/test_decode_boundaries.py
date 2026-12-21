@@ -42,6 +42,26 @@ class BoundaryTest(TestCase):
         self.cfg['linking']['prevent_boundary_conflict'] = False
         self.assertEqual(len(self.spans(raw)), 1)
 
+    def test_peak_order_across_gap(self):
+        for end, start, expected in [(None, None, 1), (40, 39, 1), (39, 40, 2), (39, 39, 1)]:
+            with self.subTest(end=end, start=start):
+                raw = fixture(('wrong spikes', 35, 514), seconds=10)
+                raw.arrays['probabilities'][39:41, 0, 7] = 0
+                if end is not None:
+                    raw.arrays['event_start_proximity_logits'][start, 0, 7] = 12
+                    raw.arrays['event_end_proximity_logits'][end, 0, 7] = 12
+                self.assertEqual(len(self.spans(raw)), expected)
+                if expected == 1:
+                    self.assertEqual(self.spans(raw), [[35, 514]])
+        # Same peak, but distinct ordered endpoints visible from neighboring active queries.
+        for name, k, distance in [('after', 37, .19), ('before', 41, .18)]:
+            raw.arrays[f'event_continues_{name}_visual_window_logits'][k, 0, 7] = -12
+            field = 'seconds_until_end' if name == 'after' else 'seconds_since_start'
+            raw.arrays[field][k, 0, 7] = distance
+        self.assertEqual(len(self.spans(raw)), 2)
+        raw.arrays['seconds_until_end'][37, 0, 7] = .27
+        self.assertEqual(self.spans(raw), [[35, 514]])
+
     def test_impossible_regression_and_fallback(self):
         raw = fixture(('drop ring', 44, 69))
         raw.arrays['seconds_since_start'].fill(100.)

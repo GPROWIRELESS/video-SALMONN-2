@@ -81,6 +81,22 @@ class DatasetTests(TestCase):
         with self.assertRaisesRegex(ValueError, 'mismatch'):
             EventDataset([val], 'validation', **opts)
 
+    def test_replaced_video_even_when_axis_and_size_identical(self):
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        from SFT_v6.stage_context import digest
+        ctx = example()
+        with TemporaryDirectory() as tmp:
+            path = Path(tmp)/'video'
+            path.write_bytes(b'first')
+            ctx.metadata.update(prediction_source='oof', video_sha256=digest(path))
+            rec = dict(id='demo', split='train', video=path, target=dict(left=dict(events=[]), right=dict(events=[])))
+            opts = dict(times_by_id={'demo': ctx.times}, stage_contexts={'demo': ctx})
+            EventDataset([rec], 'grid', **opts)
+            path.write_bytes(b'other')
+            with self.assertRaisesRegex(ValueError, 'different video'):
+                EventDataset([rec], 'grid', **opts)
+
     def test_negatives_preserve_positive_targets(self):
         from pathlib import Path
         from tempfile import TemporaryDirectory

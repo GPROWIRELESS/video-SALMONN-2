@@ -4,13 +4,21 @@ from pathlib import Path
 import random
 
 from .joint_data import OUTPUT, load_manifest, summary, validate_manifest
+from .prompt_loader import prompt_hash
 from .timeline import write_json
+
+
+def parent_fields(manifest):
+    if manifest['all_train'] or 'parent_fold' in manifest:
+        raise ValueError('Expected primary manifest or one outer fold')
+    if manifest.get('oof'):
+        return dict(parent_fold=manifest['fold'], parent_manifest_hash=prompt_hash(manifest))
+    return {}
 
 
 def make_folds(manifest, count):
     validate_manifest(manifest)
-    if manifest.get('oof') or manifest['all_train']:
-        raise ValueError('Start from the primary train/val/test manifest')
+    parent = parent_fields(manifest)
     train = [r for r in manifest['recordings'] if r['split'] == 'train']
     groups = sorted({r['group'] for r in train})
     if not 2 <= count <= len(groups):
@@ -24,19 +32,22 @@ def make_folds(manifest, count):
         counts = {s: summary([r for r in rows if r['split'] == s]) for s in ('train', 'val')}
         folds.append(validate_manifest(dict(
             schema_version=manifest['schema_version'], seed=seed, grouping=manifest.get('grouping'),
-            all_train=False, oof=True, fold=i+1, folds=count, summary=counts, recordings=rows)))
+            all_train=False, oof=True, fold=i+1, folds=count, summary=counts, recordings=rows, **parent)))
     return folds
 
 
 def validate_folds(primary, folds):
     """Check the complete partition against the original, unmodified recordings."""
     validate_manifest(primary)
+    parent = parent_fields(primary)
     train = {r['id']: r for r in primary['recordings'] if r['split'] == 'train'}
     held, numbers = set(), set()
     for fold in folds:
         validate_manifest(fold)
         if not fold.get('oof') or fold['folds'] != len(folds):
             raise ValueError('Incomplete fold set')
+        if {k: fold[k] for k in ('parent_fold', 'parent_manifest_hash') if k in fold} != parent:
+            raise ValueError('Wrong parent fold or manifest')
         numbers.add(fold['fold'])
         records = {r['id']: dict(r, split='train') for r in fold['recordings']}
         if records != train:

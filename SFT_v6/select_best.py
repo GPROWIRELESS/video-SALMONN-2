@@ -3,8 +3,9 @@ import argparse
 from pathlib import Path
 
 from .decode_config import load_config
-from .evaluation_io import MANIFEST, csv_table, output_directory
+from .evaluation_io import MANIFEST, csv_table, output_directory, training_config
 from .joint_data import load_manifest
+from .provenance import decoder_lineage, require_formal, save_lineage
 from .prompt_loader import prompt_hash, save_prompt
 from .stage_context import require, digest
 from .timeline import read_json, write_json
@@ -29,8 +30,13 @@ def select(reports, out, manifest=MANIFEST):
         source, = info['sources']
         checkpoint = Path(source['checkpoint'])
         decoder = load_config(folder/'decoder_config.yaml')
+        chain = decoder_lineage(folder/'decoder_config.yaml', decoder)
+        require(chain == info.get('decoder_lineage') and
+                require_formal(chain, prompt_hash(decoder), info['manifest_sha256']) == info['mode'],
+                'Unverified validation decoder')
+        training_config(source, load_manifest(manifest), digest(manifest))
         key = (info['mode'], prompt_hash(decoder), report['settings'], checkpoint.parent,
-               source['config_sha256'], source['prompt_hash'], source.get('stage_input'))
+               source['config_sha256'], source['prompt_hash'], source.get('stage_input'), chain)
         require(key[1] == report['decoder_hash'] and (compare is None or key == compare),
                 'Cannot compare different runs, decoders or evaluation settings')
         compare = key
@@ -46,10 +52,11 @@ def select(reports, out, manifest=MANIFEST):
     chosen = rows[0]
     info = read_json(Path(chosen['report'])/'metrics.json')['provenance']
     best = dict(**chosen, split='val', mode=info['mode'], manifest_sha256=info['manifest_sha256'],
-                source=info['sources'][0], decoder_hash=prompt_hash(decoder))
+                source=info['sources'][0], decoder_hash=prompt_hash(decoder), decoder_lineage=chain)
     with output_directory(out) as work:
         csv_table(work/'checkpoint_ranking.csv', rows)
         save_prompt(work/'decoder_config.yaml', decoder)
+        save_lineage(work, chain)
         write_json(work/'best_event.json', best)
     return best
 

@@ -14,7 +14,8 @@ from .timeline import TRACKS, read_json, write_json
 
 
 def select_records(primary, splits, folds_dir=None, fold=None, *, final_test=False):
-    require(not primary.get('oof') and not primary['all_train'], 'Expected primary manifest')
+    require(not primary['all_train'] and (not primary.get('oof') or
+            (fold is not None and 'parent_fold' not in primary)), 'Expected primary or outer manifest')
     if final_test:
         require(list(splits) == ['test'] and fold is None, 'Final test requires only --splits test')
     else:
@@ -38,11 +39,20 @@ def stage_run(fps, run=None):
     return Path(run) if run else OUTPUT.parent/'joint_sft_v5'/f'p02a_32b_{fps}fps'
 
 
-def inspect_run(run, fps, training):
-    """Resolve the saved snapshot locally even if its original absolute path moved."""
-    status = read_json(run/'prediction_status.json')
-    checkpoint = Path(status['best']['checkpoint'])
-    local = run.joinpath(*checkpoint.parts[-3:])
+def inspect_run(run, fps, training, stage_epoch=None):
+    """Only primary exports may use the selected Stage checkpoint."""
+    if training.get('oof'):
+        require(type(stage_epoch) is int and stage_epoch >= 1,
+                'Fold Stage cache requires a fixed --stage-epoch and --stage-run checkpoints directory')
+        local = (run/f'epoch-{stage_epoch}').resolve()
+        checkpoint = local
+        completed = {d.name for d in (local/'validation').iterdir() if d.is_dir()}
+    else:
+        require(stage_epoch is None, '--stage-epoch is for fold caches')
+        status = read_json(run/'prediction_status.json')
+        checkpoint = Path(status['best']['checkpoint'])
+        local = run.joinpath(*checkpoint.parts[-3:])
+        completed = set(status['completed'])
     require(checkpoint.parent.name == 'checkpoints' and checkpoint.name.startswith('epoch-')
             and local.is_dir(), f'Missing local checkpoint {local}')
     train_path = local.parent/'manifest.json'
@@ -60,19 +70,29 @@ def inspect_run(run, fps, training):
                   prompt_sha256=cfg['prompt_sha256'], decode_config=cfg['decode_config'],
                   training_manifest_sha256=digest(train_path), fold=training.get('fold'),
                   prediction_stride=cfg['prediction_stride'], stage_run=str(run.resolve()))
-    return header, Settings.from_config(cfg), set(status['completed'])
+    if training.get('oof'):
+        header.update(fixed_epoch=stage_epoch, parent_fold=training.get('parent_fold'),
+                      training_ids=sorted(r['id'] for r in training['recordings'] if r['split'] == 'train'))
+    return header, Settings.from_config(cfg), completed
 
 
 def read_predictions(run, record, header, settings):
     """Validate source files. Never use target tracks to construct the context."""
     rid = record['id']
-    details = run/'prediction_details'/rid
+    fold = header.get('fixed_epoch') is not None
+    root = Path(header['checkpoint'])/'validation' if fold else run
+    details = root/rid if fold else root/'prediction_details'/rid
     meta = read_json(details/'generation.json')
     split = 'val' if header['fold'] else record['split']
     expected = dict(checkpoint=header['checkpoint'], prompt_sha256=header['prompt_sha256'],
                     decode_config=header['decode_config'], decoder_mode='temporal',
                     video=record['video'], frames=record['frames'], sampling_fps=header['fps'],
                     prediction_stride=settings.prediction_stride, task_mode='stage', split=split)
+    # v5 per-epoch validation is stored under the epoch, without export-only fields.
+    if fold:
+        for key in ('checkpoint', 'split'):
+            if key not in meta:
+                del expected[key]
     for key, value in expected.items():
         require(meta.get(key) == value, f'{rid}: inconsistent {key}')
     require(meta['error'] is None and prompt_hash(meta['prompt_config']) == header['prompt_sha256'],
@@ -86,7 +106,7 @@ def read_predictions(run, record, header, settings):
             f'{rid}: incomplete or misaligned Stage queries')
     timeline = {h: {} for h in TRACKS}
     for mode, labels in STAGES.items():
-        pred = read_json(run/rid/f'stage_vlm_{mode}.json')
+        pred = read_json(root/rid/f'stage_vlm_{mode}.json')
         require(set(pred) == set(TRACKS), f'{rid}: missing hand')
         for hand in TRACKS:
             rows = pred[hand]
@@ -116,9 +136,9 @@ def build_record(record, header, times, raw, timeline):
     return StageContext(meta, timeline, arrays)
 
 
-def process(run, fps, manifest, splits, folds_dir, fold=None, out=None, *, final_test=False):
+def process(run, fps, manifest, splits, folds_dir, fold=None, out=None, *, final_test=False, stage_epoch=None):
     records, training = select_records(load_manifest(manifest), splits, folds_dir, fold, final_test=final_test)
-    header, settings, done = inspect_run(run, fps, training)
+    header, settings, done = inspect_run(run, fps, training, stage_epoch)
     header.update(manifest_sha256=digest(manifest), splits=sorted(set(splits)))
     missing = {r['id'] for r in records} - done
     require(not missing, f'Missing completed recordings: {sorted(missing)}')
@@ -145,7 +165,8 @@ def process(run, fps, manifest, splits, folds_dir, fold=None, out=None, *, final
 
 def arguments(parser):
     parser.add_argument('--manifest', type=Path, default=OUTPUT/'manifest.json')
-    parser.add_argument('--stage-run', type=Path)
+    parser.add_argument('--stage-run', type=Path, help='Use the checkpoints directory for --fold')
+    parser.add_argument('--stage-epoch', type=int, help='Preselected Stage epoch, required for --fold')
     parser.add_argument('--fps', type=int, choices=STAGE_FPS, required=True)
     parser.add_argument('--splits', choices=('train', 'val', 'test'), nargs='+', default=['train', 'val'])
     parser.add_argument('--final-test', action='store_true')
@@ -159,7 +180,8 @@ def main():
     parser.add_argument('--out', type=Path, required=True, help='New cache directory')
     args = parser.parse_args()
     result = process(stage_run(args.fps, args.stage_run), args.fps, args.manifest,
-                     args.splits, args.folds_dir, args.fold, args.out, final_test=args.final_test)
+                     args.splits, args.folds_dir, args.fold, args.out, final_test=args.final_test,
+                     stage_epoch=args.stage_epoch)
     print(args.out, result['recordings'], 'recordings')
 
 

@@ -57,6 +57,7 @@ class TrainTest(TestCase):
                 run(args, torch.device('cpu'))
             self.assertTrue((args.out/'checkpoints/epoch-1/adapter_model.safetensors').is_file())
             self.assertEqual(len((args.out/'training.log').read_text().splitlines()), 2)
+            self.assertIn('continuation', read_json(args.out/'normalization-1.json'))
             for i in (0, 1):
                 metrics = read_json(args.out/f'fixed-{i}.json')
                 self.assertIn('positive_probability', metrics)

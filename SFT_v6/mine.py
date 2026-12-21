@@ -10,6 +10,7 @@ from .evaluate import settings
 from .evaluation_io import MANIFEST, csv_table, load_split, output_directory
 from .event_metrics import EventMetrics
 from .joint_data import EVENTS
+from .provenance import decoder_lineage, require_formal
 from .prompt_loader import load_prompt, prompt_hash
 from .sampler import safe_background
 from .stage_context import require
@@ -69,6 +70,8 @@ def candidates(pairs, decoder, config):
 def mine(directory, out, manifest=MANIFEST, *, folds_dir=None, decoder=DEFAULT, config=CONFIG):
     pairs, info = load_split(directory, manifest, 'train', folds_dir=folds_dir)
     grid, cfg = load_prompt(config), load_config(decoder)
+    info['decoder_lineage'] = decoder_lineage(decoder, cfg)
+    require_formal(info['decoder_lineage'], prompt_hash(cfg), info['manifest_sha256'])
     selected, review = candidates(pairs, cfg, grid)
     summary = dict(selected=len(selected), review=len(review), reasons=Counter(p['exclusion'] for p in review),
                    source='oof' if folds_dir else 'in_sample')

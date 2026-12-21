@@ -1,0 +1,32 @@
+# Inherit only the named parent, then apply a run-specific overlay (paths, budget, ...).
+E00:
+  legacy: true
+  sampling: {strategy: legacy}
+  window: {window_seconds: 4, visual_fps: 24}
+E01: {extends: E00, initialization: base}
+E02a: {extends: E00, window: {window_seconds: 2}}
+E02b: {extends: E00, window: {visual_fps: 60}}
+E02c: {extends: E02b, window: {window_seconds: 2}}
+E02d: {extends: E02c, window: {prediction_stride: 0.25}}
+E03a: {extends: E02c, sampling: {strategy: instance}}
+E03b:
+  extends: E03a
+  legacy: false
+  independent_handover: true
+  localization: {mode: full, heatmap: false, continuation: false, temporal_iou: false}
+E03c: {extends: E03b, independent_handover: false}
+E03d:
+  extends: E03c
+  localization: {mode: visible, heatmap: true, temporal_iou: true}
+E03e: {extends: E03d, localization: {continuation: true}}
+E04: {extends: E03e, stage: {mode: predicted, local_radius: 6}}
+E05a: {extends: E04, visual_context: {temporal: {enabled: true}}}
+E05: {extends: E05a, visual_context: {historical: {enabled: true}}}
+E06a: {extends: E05, stage: {global_summary: true}}
+E06:
+  extends: E06a
+  visual_context: {global: {enabled: true, transition_frames: 8}}
+E07:
+  extends: E06
+  sampling: {hard_negative_fraction: 0.30, hard_negative_weight: 2.0}
+E07r: {extends: E07, refinement: {enabled: true}}

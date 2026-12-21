@@ -12,6 +12,7 @@ from .evaluation_io import MANIFEST, csv_table, load_split, output_directory
 from .event_metrics import metrics
 from .joint_data import EVENTS
 from .metrics import match_intervals
+from .provenance import calibration_step, decoder_lineage, require_formal
 from .prompt_loader import load_prompt, prompt_hash, save_prompt
 from .stage_context import require
 from .targets import HANDOVERS, event_instances
@@ -120,9 +121,13 @@ def calibrate(directory, out, manifest=MANIFEST, *, folds_dir=None, exploratory=
     require(exploratory == (folds_dir is None), 'Choose either --folds-dir or --exploratory-val')
     pairs, meta = load_split(directory, manifest, 'val' if exploratory else 'train', folds_dir=folds_dir)
     initial, grid = load_config(decoder), load_prompt(config)
+    parents = decoder_lineage(decoder, initial)
+    if not exploratory:
+        require_formal(parents, prompt_hash(initial), meta['manifest_sha256'])
     selected, rows, support = search(pairs, initial, grid)
     meta.update(support, grid=grid, decoder_hash=prompt_hash(selected), exploratory=exploratory,
                 baseline=score(pairs, initial, EVENTS), calibrated=score(pairs, selected, EVENTS))
+    meta['decoder_lineage'] = [*parents, calibration_step(meta, parents)]
     with output_directory(out) as work:
         csv_table(work/'search_results.csv', rows)
         csv_table(work/'precision_recall.csv', precision_recall(pairs),

@@ -11,6 +11,7 @@ import numpy as np
 from .event_dataset import EventDataset, open_video, read_frames, video_times
 from .joint_data import EVENTS, OUTPUT, load_manifest
 from .sampler import SamplingConfig
+from .sampling_diagnostics import sampling_diagnostics
 from .targets import HANDOVERS
 from .timeline import write_json
 from .windows import WindowConfig
@@ -195,6 +196,8 @@ def inspect(records, times, out, examples, seed, sampling):
     train = [r for r in records if r['split'] == 'train']
     ds = EventDataset(train, 'train', times_by_id=times, sampling=sampling, seed=seed)
     instance_rows, summary = sampling_statistics(ds)
+    val = EventDataset([r for r in records if r["split"] == "val"], "validation", times_by_id=times)
+    write_json(out/"query_features.json", dict(train=sampling_diagnostics(ds), val=sampling_diagnostics(val)))
     pairs = [dict(**r, paired=r['hand_count'] == 2) for r in coverage
              if r['config'] == 'E02c' and r['label'] in HANDOVERS]
     for filename, data in [('comparison', comparison), ('window_statistics', stats),
@@ -214,7 +217,7 @@ def inspect(records, times, out, examples, seed, sampling):
     for r in comparison:
         lines.append('|{config}|{split}|{windows}|{queries}|{valid_visual_frames}|{covered} / {hand_events}|'.format(**r))
     lines.extend(['', '## 实例采样模拟', '',
-                  '2 秒、60 FPS，抽取 {budget} 窗，正窗 {positive}，背景 {background}，'
+                  '2 秒、60 FPS（每秒帧数），抽取 {budget} 窗，正窗 {positive}，背景 {background}，'
                   '覆盖 {covered}/{instances} 个物理实例，补查询 {supplemented} 次。'
                   '正分类位置为 {positive_queries}/{total_questions}。'.format(**summary),
                   f"交接共 {len(pairs)} 个物理实例，其中 {sum(not r['paired'] for r in pairs)} 个未配对。",

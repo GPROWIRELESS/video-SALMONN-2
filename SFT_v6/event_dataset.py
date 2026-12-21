@@ -31,7 +31,8 @@ class EventDataset:
     """Modes: train (sampled), validation, grid (labeled train audit), inference (no GT)."""
 
     def __init__(self, records, mode, config=WindowConfig(), *, times_by_id=None, sampling=SamplingConfig(),
-                 seed=0, epoch=0, boundary_sigma=.05, stage_contexts=None, legacy=False, visual_context=None):
+                 seed=0, epoch=0, boundary_sigma=.05, stage_contexts=None, legacy=False, visual_context=None,
+                 localization=None, refinement=None):
         if mode not in ('train', 'validation', 'grid', 'inference'):
             raise ValueError('Unsupported dataset mode')
         records = list(records)
@@ -40,6 +41,9 @@ class EventDataset:
         self.times, self.instances, self.videos = {}, {}, {}
         self.mode, self.config, self.boundary_sigma = mode, config, boundary_sigma
         self.visual_context = visual_context
+        self.localization = localization or {}
+        self.refinement = refinement
+        self.sampling = sampling
         self.stage_contexts = stage_contexts or {}
         if self.stage_contexts and set(self.stage_contexts) != {r['id'] for r in records}:
             raise ValueError('Stage contexts must cover exactly the selected recordings')
@@ -68,6 +72,8 @@ class EventDataset:
                 ctx = self.stage_contexts[rid]
                 if ctx.metadata['recording_id'] != rid or not np.array_equal(ctx.times, axis):
                     raise ValueError(f'{rid}: Stage context ID or time axis mismatch')
+                if mode in ('train', 'grid') and record.get('video'):
+                    ctx.verify_video(record['video'])
                 if mode in ('train', 'grid') and ctx.metadata['prediction_source'] != 'oof':
                     raise ValueError('Training requires out-of-fold Stage predictions')
                 if mode == 'validation' and ctx.metadata['prediction_source'] != 'held_out':
@@ -75,8 +81,8 @@ class EventDataset:
         self.legacy_targets = ({r['id']: r['target'] for r in records}
                                if legacy and mode != 'inference' else {})
         self.counts = {}
-        if legacy:
-            if sampling != SamplingConfig(positive_fraction=sampling.positive_fraction):
+        if legacy and (mode != 'train' or sampling.strategy != 'instance'):
+            if sampling != SamplingConfig(positive_fraction=sampling.positive_fraction, strategy=sampling.strategy):
                 raise ValueError('Legacy sampling only accepts positive_fraction')
             self.samples = legacy_schedule(records, self.times, config, self.legacy, seed, epoch,
                                            sampling.positive_fraction, train=mode == 'train')
@@ -118,9 +124,14 @@ class EventDataset:
                 item['targets'] = dict(is_query_inside_event=labels.astype(bool),
                                        source_frame_bounds=bounds, boundary_mask=mask)
             else:
-                item['targets'] = event_targets(axis, window, self.instances[rid], self.boundary_sigma,
-                                                self.counts.get(rid))
+                item['targets'] = self.targets_for(sample)
         return item
+
+    def targets_for(self, sample):
+        """Label-only pass for epoch counts, without reading pixels or Stage features."""
+        rid = sample.recording_id
+        return event_targets(self.times[rid], sample.window, self.instances[rid], self.boundary_sigma,
+                             self.counts.get(rid), full=self.localization.get('mode') == 'full')
 
     def decode(self, index, reader=None):
         """Lazy CPU decode, optionally reusing a reader opened for this recording."""

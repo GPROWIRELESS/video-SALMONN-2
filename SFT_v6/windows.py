@@ -74,13 +74,16 @@ def make_window(times, config, core_start, core_end, queries, previous=None, fol
                        tuple(map(int, queries)), previous, following)
 
 
-def regular_windows(times, config=WindowConfig()):
-    """The single global midpoint grid shared by validation and inference."""
+def regular_windows(times, config=WindowConfig(), *, phase=.5):
+    """One recording-wide grid. Only training may change the within-bin phase."""
+    if not 0 < phase < 1:
+        raise ValueError('Expected a phase strictly inside each query bin')
     times = time_axis(times)
     duration = float(times[-1])
     starts = np.arange(0, duration, config.prediction_stride)
     starts = starts[starts < duration]
-    centers = (starts + np.minimum(starts+config.prediction_stride, duration))/2
+    stops = np.minimum(starts+config.prediction_stride, duration)
+    centers = (starts+stops)/2 if phase == .5 else starts + phase*(stops-starts)
     frames, indices = np.unique(_frames_at(times, centers), return_index=True)
     cores = np.floor(centers[indices]/config.core_seconds + 1e-12).astype(int)
     cuts = np.r_[0, np.flatnonzero(np.diff(cores))+1, len(frames)]
@@ -91,25 +94,6 @@ def regular_windows(times, config=WindowConfig()):
                                   frames[i:j], int(frames[i-1]) if i else None,
                                   int(frames[j]) if j < len(frames) else None))
     return result
-
-
-def training_window(times, config, anchor_frame, rng, jitter=True):
-    """One training-only view centered approximately on a source frame."""
-    stride = config.prediction_stride
-    duration = float(times[-1])
-    t = float(times[anchor_frame-1:anchor_frame+1].mean())
-    offset = rng.uniform(-.25, .25) if jitter else 0.
-    a = max(0., min(t - (.5+offset)*config.core_seconds, duration-config.core_seconds))
-    b = min(duration, a+config.core_seconds)
-    left = np.arange(0, b-a, stride)
-    left = left[(left == 0) | (left < b-a-1e-12)]
-    phase = rng.uniform(.1, .9) if jitter else .5
-    centers = a + left + phase*np.minimum(stride, b-a-left)
-    queries = np.unique(_frames_at(times, centers))
-    before, after = _frames_at(times, [centers[0]-stride, centers[-1]+stride])
-    return make_window(times, config, a, b, queries,
-                       int(before) if a > 0 and before < queries[0] else None,
-                       int(after) if b < duration and after > queries[-1] else None)
 
 
 def window_inputs(times, window):

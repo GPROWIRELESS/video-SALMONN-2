@@ -11,7 +11,7 @@ from SFT_v6.decode import decode
 from SFT_v6.decode_config import load_config
 from SFT_v6.prediction_io import Predictions
 from SFT_v6.inference_runtime import load_model, predict_record, stage_for_record
-from SFT_v6.prompt_loader import load_prompt, save_prompt
+from SFT_v6.prompt_loader import load_prompt, prompt_hash, save_prompt
 from SFT_v6.stage_context import digest
 from SFT_v6.test.test_stage_context import example
 from SFT_v6.test.tiny import setup
@@ -25,7 +25,8 @@ class RuntimeTests(TestCase):
         sched = torch.optim.lr_scheduler.CosineAnnealingLR(opt, 3)
         with TemporaryDirectory() as tmp:
             root = Path(tmp)
-            cfg = dict(rank=2, alpha=4, model='tiny', init_adapter='does-not-exist',
+            cfg = dict(prompt_sha256=prompt_hash(load_prompt(HERE/'prompts/v6_32b/event.yaml')),
+                       rank=2, alpha=4, model='tiny', init_adapter='does-not-exist',
                        stage=dict(mode='predicted', numeric=True))
             write_json(root/'config.json', cfg)
             save_prompt(root/'prompt.yaml', load_prompt(HERE/'prompts/v6_32b/event.yaml'))
@@ -39,6 +40,13 @@ class RuntimeTests(TestCase):
                 self.assertFalse(cfg['gradient_checkpointing'])
                 self.assertTrue(build.call_args.kwargs['resume'])
                 self.assertIn('context_encoder.pt', provenance['weights_sha256'])
+                original = (root/'prompt.yaml').read_text()
+                (root/'prompt.yaml').write_text('# same prompt\n'+original)
+                load_model(path, torch.device('cpu'))
+                (root/'prompt.yaml').write_text('prompt: other\n')
+                with self.assertRaisesRegex(ValueError, 'prompt'):
+                    load_model(path, torch.device('cpu'))
+                (root/'prompt.yaml').write_text(original)
                 write_json(root/'config.json', dict(cfg, alpha=8))
                 with self.assertRaisesRegex(ValueError, 'disagree'):
                     load_model(path, torch.device('cpu'))

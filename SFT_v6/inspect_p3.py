@@ -6,10 +6,11 @@ from pathlib import Path
 from safetensors import safe_open
 
 from .event_dataset import open_video
-from .joint_data import OUTPUT, load_manifest
+from .joint_data import OUTPUT
 from .prompt_loader import load_prompt
 from .timeline import HERE, read_json, write_json
-from .train import configuration, dataset, load_contexts
+from .preflight import prepare
+from .train import configuration, dataset
 from .video_processor import VideoProcessor
 
 
@@ -33,13 +34,10 @@ def inspect_adapter(config):
     return len(actual)
 
 
-def inspect(config, manifest):
-    records = [r for r in load_manifest(manifest)['recordings'] if r['split'] == 'train']
-    if config['fixed_windows']:
-        records = records[:1]
-    contexts = load_contexts(records, config['stage'])
+def inspect(config, manifest, recording=None, prompt_path=None):
+    _, records, contexts = prepare(config, manifest, recording)
     ds = dataset(config, records, contexts, 0)
-    prompt = load_prompt(HERE/'prompts'/('v5_32b' if config['legacy'] else 'v6_32b')/'event.yaml')
+    prompt = load_prompt(prompt_path or HERE/'prompts'/('v5_32b' if config['legacy'] else 'v6_32b')/'event.yaml')
     processor = VideoProcessor(config['model'], config['resolution'], prompt, config['legacy'])
     samples = []
     readers = {}
@@ -66,10 +64,19 @@ def inspect(config, manifest):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--config', type=Path, default=HERE/'configs/p3_smoke.yaml')
+    parser.add_argument('--experiment')
+    parser.add_argument('--max-updates', type=int)
     parser.add_argument('--manifest', type=Path, default=OUTPUT/'manifest.json')
     parser.add_argument('--out', type=Path)
+    parser.add_argument('--recording')
+    parser.add_argument('--prompt', type=Path)
+    source = parser.add_mutually_exclusive_group()
+    source.add_argument('--base', action='store_true')
+    source.add_argument('--init-adapter', type=Path)
     args = parser.parse_args()
-    report = inspect(configuration(args.config), args.manifest)
+    config = configuration(args.config, base=args.base, init_adapter=args.init_adapter,
+                           experiment=args.experiment, max_updates=args.max_updates)
+    report = inspect(config, args.manifest, args.recording, args.prompt)
     if args.out:
         args.out.mkdir(parents=True, exist_ok=False)
         write_json(args.out/'report.json', report)

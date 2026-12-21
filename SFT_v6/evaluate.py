@@ -7,6 +7,7 @@ from .decode_config import DEFAULT, load_config
 from .evaluation_io import MANIFEST, csv_table, load_split, output_directory
 from .event_metrics import EventMetrics, funnel, stage_report
 from .joint_data import EVENTS
+from .provenance import decoder_lineage, lineage_mode, require_formal, save_lineage
 from .prompt_loader import load_prompt, prompt_hash, save_prompt
 from .stage_context import require
 from .timeline import HERE, read_json, write_json
@@ -30,6 +31,8 @@ def write_report(out, data, info):
     result.update(provenance=info, settings=data.config, decoder_hash=prompt_hash(data.decoder))
     write_json(out/'metrics.json', result)
     save_prompt(out/'decoder_config.yaml', data.decoder)
+    if 'decoder_lineage' in info:
+        save_lineage(out, info['decoder_lineage'])
     classes = []
     for c in EVENTS:
         refs = [r for r in data.instances if r['label'] == c]
@@ -69,22 +72,16 @@ def write_report(out, data, info):
 
 
 def decoder_mode(path, decoder, info):
-    metadata = Path(path).parent/'calibration_metadata.json'
-    if metadata.exists():
-        cal = read_json(metadata)
-        if (cal['oof'] and cal['split'] == 'train' and cal['manifest_sha256'] == info['manifest_sha256']
-                and cal['decoder_hash'] == prompt_hash(decoder)):
-            return 'oof'
-        return 'exploratory'
-    if decoder == load_config() or decoder == load_config(HERE/'configs/p4_baseline.yaml'):
-        return 'fixed'
-    return 'exploratory'
+    info['decoder_lineage'] = decoder_lineage(path, decoder)
+    return lineage_mode(info['decoder_lineage'], prompt_hash(decoder), info['manifest_sha256'])
 
 
 def check_lock(path, info, decoder):
     require(path is not None, 'Test requires a locked best_event.json')
     locked = read_json(path)
-    require(locked['split'] == 'val' and locked['mode'] in ('fixed', 'oof')
+    mode = require_formal(info.get('decoder_lineage'), prompt_hash(decoder), info['manifest_sha256'])
+    require(locked.get('decoder_lineage') == info['decoder_lineage'] and locked['mode'] == mode
+            and locked['split'] == 'val' and locked['mode'] in ('fixed', 'oof')
             and locked['manifest_sha256'] == info['manifest_sha256']
             and locked['decoder_hash'] == prompt_hash(decoder)
             and locked['source'] == info['sources'][0], 'Selection or decoder mismatch')

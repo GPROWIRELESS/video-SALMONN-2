@@ -17,28 +17,23 @@ from .context_encoder import condition
 from .event_dataset import EventDataset, open_video
 from .event_loss import event_loss
 from .event_model import EventModel
-from .joint_data import OUTPUT, load_manifest
+from .joint_data import OUTPUT
 from .legacy_event import legacy_loss, legacy_weights
+from .loss_normalization import EpochNormalization, validate_fractions
 from .model_runtime import init_adapter_info, load_backbone, resolve_model
-from .prompt_loader import load_prompt, save_prompt
+from .preflight import load_contexts, prepare
+from .prompt_loader import load_prompt, prompt_hash, save_prompt
 from .sampler import SamplingConfig, positive_query_counts
-from .stage_context import StageContext, digest
+from .stage_context import digest
 from .timeline import HERE, read_json, write_json
 from .video_processor import VideoProcessor
 from .visual_cache import VisualCache, identity
 from .windows import WindowConfig
 
 
-def configuration(path, *, init_adapter=None, base=False):
-    config = load_prompt(HERE/'configs/p3_event_32b.yaml')
-    overridden = load_prompt(path)
-    if set(overridden)-set(config):
-        raise ValueError(f'Unknown settings: {set(overridden)-set(config)}')
-    for key, value in overridden.items():
-        if isinstance(config[key], dict):
-            config[key].update(value)
-        else:
-            config[key] = value
+def configuration(path, *, init_adapter=None, base=False, experiment=None, max_updates=None):
+    from .experiment_config import resolve
+    config = resolve(path, experiment, max_updates)
     if base:
         config.update(initialization='base', init_adapter=None)
     elif init_adapter:
@@ -47,8 +42,9 @@ def configuration(path, *, init_adapter=None, base=False):
         raise ValueError('Unknown initialization')
     config['model'] = resolve_model(config['model'])
     if config['initialization'] == 'stage':
-        config['init_adapter'] = init_adapter_info(config['init_adapter'], config['model'],
-                                                   config['rank'], config['alpha'])
+        source = Path(config['init_adapter'])
+        config['init_adapter'] = init_adapter_info(source, config['model'], config['rank'], config['alpha'])
+        config['init_adapter']['selection_pointer'] = source.is_file()
     else:
         config['init_adapter'] = None
     stage = config['stage']
@@ -58,6 +54,7 @@ def configuration(path, *, init_adapter=None, base=False):
         raise ValueError('Stage conditioning requires cache directories and text or numeric features')
     if set(config['visual_context']) != {'temporal', 'historical', 'global'}:
         raise ValueError('Configure local FPS in window.visual_fps. Unknown additional view')
+    validate_fractions(config['loss_positive_fraction'])
     sampling = SamplingConfig(**config['sampling'])
     if sampling.hard_negative_fraction and (config['legacy'] or config['fixed_windows']):
         raise ValueError('Hard negatives require regular Event training')
@@ -71,29 +68,15 @@ def configuration(path, *, init_adapter=None, base=False):
     return config
 
 
-def load_contexts(records, stage, source='oof'):
-    if stage['mode'] == 'none':
-        return {}
-    contexts = {}
-    wanted = {r['id'] for r in records}
-    for folder in stage['caches']:
-        for rid in wanted.intersection(read_json(Path(folder)/'index.json')):
-            if rid in contexts:
-                raise ValueError(f'Duplicate Stage context {rid}')
-            contexts[rid] = StageContext.load(folder, rid, source=source)
-    if set(contexts) != wanted or len({c.metadata['fps'] for c in contexts.values()}) != 1:
-        raise ValueError('Missing Stage contexts or inconsistent FPS')
-    return contexts
-
-
 def dataset(config, records, contexts, epoch, times=None):
     sampling = SamplingConfig(**config['sampling'])
-    if sampling.hard_negative_fraction and digest(sampling.hard_negative_manifest) != config['hard_negative_sha256']:
+    if sampling.hard_negative_fraction and digest(sampling.hard_negative_manifest) != config.get('hard_negative_sha256'):
         raise ValueError('Hard negative file changed during training')
     fixed = config['fixed_windows']
     ds = EventDataset(records, 'grid' if fixed else 'train', WindowConfig(**config['window']),
                       seed=config['seed'], sampling=sampling, epoch=epoch, times_by_id=times,
-                      stage_contexts=contexts, legacy=config['legacy'], visual_context=config['visual_context'])
+                      stage_contexts=contexts, legacy=config['legacy'], visual_context=config['visual_context'],
+                      localization=config['localization'], refinement=config['refinement'])
     if fixed:
         # Select from the complete grid. The training sampler requires coverage of
         # every physical instance, incompatible with a tiny fixed budget.
@@ -133,8 +116,12 @@ def optimization(model, config, total):
         if module is not None:
             groups.append(dict(params=[p for p in module.parameters() if p.requires_grad],
                                lr=config[name+'_lr'], name=name))
-    optimizer = torch.optim.AdamW(groups, weight_decay=.01)
-    scheduler = torch.optim.lr_scheduler.CosineAnnealingLR(optimizer, T_max=total)
+    policy = config['training']
+    optimizer = torch.optim.AdamW(groups, weight_decay=policy['weight_decay'])
+    if policy['scheduler'] == 'constant':
+        scheduler = torch.optim.lr_scheduler.LambdaLR(optimizer, lambda step: 1.)
+    else:
+        scheduler = torch.optim.lr_scheduler.CosineAnnealingLR(optimizer, T_max=total)
     return optimizer, scheduler
 
 
@@ -144,14 +131,29 @@ def sample_indices(count, rank, size, epoch):
     return [i if i < count else (i-count+epoch) % count for i in range(rank, padded, size)]
 
 
-def train_epoch(model, ds, config, optimizer, scheduler, step, epoch, rank=0, size=1, log=None):
+def train_epoch(model, ds, config, optimizer, scheduler, step, epoch, rank=0, size=1, log=None,
+                normalization_log=None):
     model.train()
-    indices = sample_indices(len(ds), rank, size, epoch)
     accum = config['accumulation']
+    maximum = config['training']['max_updates']
+    if maximum is not None and step >= maximum:
+        return step
+    if maximum is not None and (maximum-step)*size*accum < len(ds):
+        # Normalize only over the global samples used in this partial epoch.
+        from copy import copy
+        ds = copy(ds)
+        ds.samples = ds.samples[:(maximum-step)*size*accum]
+    indices = sample_indices(len(ds), rank, size, epoch)
     stage_options = {k: v for k, v in config['stage'].items() if k != 'caches'}
     weights = legacy_weights(ds) if ds.legacy else None
-    counts = [c for row in ds.counts.values() for c in row.values() if c > 0]
-    scale = sum(counts)/len(counts) if counts else 1.
+    if not ds.legacy:
+        normalization = EpochNormalization.from_dataset(
+            ds, independent=config['independent_handover'], fractions=config['loss_positive_fraction'])
+        if normalization_log:
+            normalization_log(normalization.stats)
+        # DDP averages ranks. The mean over optimizer steps must recover the
+        # unpadded global objective, including a partially filled final step.
+        scale = size * math.ceil(len(indices)/accum)
     readers, identities = {}, {}
     for start in range(0, len(indices), accum):
         batch = indices[start:start+accum]
@@ -170,16 +172,21 @@ def train_epoch(model, ds, config, optimizer, scheduler, step, epoch, rank=0, si
                 out = model(inputs, readers[rid], identities[rid], text, numeric)
                 if ds.legacy:
                     losses = legacy_loss(out, item['targets'], weights, inputs['window']['frame_count'])
+                    actual = min(size*len(batch), len(ds)-start*size)
+                    factor = size/actual if rank+(start+i)*size < len(ds) else 0.
                 else:
-                    losses = event_loss(out, item['targets'], inputs['queries'], instance_scale=scale,
+                    losses = event_loss(out, item['targets'], inputs['queries'], normalization=normalization,
+                                        recording_id=rid, localization=config['localization'],
                                         independent_handover=config['independent_handover'])
-                (losses['total']/len(batch)).backward()
-                values.append(torch.stack([v.detach() for v in losses.values()]))
+                    # Repeated tail indices keep ranks in sync but carry no gradient.
+                    factor = scale if rank + (start+i)*size < len(ds) else 0.
+                (losses['total']*factor).backward()
+                values.append(torch.stack([v.detach() for v in losses.values()])*factor)
         norm = torch.nn.utils.clip_grad_norm_(model.parameters(), config['clip'], error_if_nonfinite=True)
         optimizer.step()
         scheduler.step()
         step += 1
-        stats = torch.stack(values).mean(0)
+        stats = torch.stack(values).sum(0)
         if size > 1:
             dist.all_reduce(stats)
             stats /= size
@@ -226,28 +233,14 @@ def fixed_metrics(model, ds, config):
 
 def run(args, device, rank=0, size=1):
     from torch.utils.tensorboard import SummaryWriter
-    config = configuration(args.config, init_adapter=args.init_adapter, base=args.base)
-    config.update(epochs=args.epochs, world_size=size, manifest_sha256=digest(args.manifest))
-    manifest = load_manifest(args.manifest)
-    if manifest.get('oof'):
-        config['training_fold'] = manifest['fold']
-    negatives = config['sampling'].get('hard_negative_manifest')
-    if negatives:
-        if read_json(negatives)['provenance']['manifest_sha256'] != config['manifest_sha256']:
-            raise ValueError('Different training manifest for hard negatives')
-        config['hard_negative_sha256'] = digest(negatives)
-    records = [r for r in manifest['recordings'] if r['split'] == 'train']
-    if config['fixed_windows']:
-        records = [next(r for r in records if r['id'] == args.recording)] if args.recording else records[:1]
-        config['recording'] = records[0]['id']
-    elif args.recording:
-        raise ValueError('--recording is for fixed-window checks only')
+    config = configuration(args.config, init_adapter=args.init_adapter, base=args.base,
+                           experiment=getattr(args, 'experiment', None), max_updates=getattr(args, 'max_updates', None))
+    config.update(epochs=args.epochs, world_size=size)
+    manifest, records, contexts = prepare(config, args.manifest, args.recording)
     stage = config['stage']
-    contexts = load_contexts(records, stage)
-    config['stage_files'] = {rid: ctx.metadata for rid, ctx in contexts.items()}
     prompt_path = args.prompt or HERE/'prompts'/('v5_32b' if config['legacy'] else 'v6_32b')/'event.yaml'
     prompt = load_prompt(prompt_path)
-    config['prompt_sha256'] = digest(prompt_path)
+    config['prompt_sha256'] = prompt_hash(prompt)
     out = args.out
     root = out/'checkpoints'
     last = checkpoint.latest(root) if args.resume else None
@@ -263,14 +256,19 @@ def run(args, device, rank=0, size=1):
         save_prompt(out/'prompt.yaml', prompt)
     if size > 1:
         dist.barrier()
-    if last and read_json(last/'training_state.json')['epoch'] >= args.epochs:
-        return
+    maximum = config['training']['max_updates']
+    if last:
+        state = read_json(last/'training_state.json')
+        if state['epoch'] >= args.epochs or (maximum and state['step'] >= maximum):
+            return
     random.seed(config['seed']+rank)
     torch.manual_seed(config['seed']+rank)
     ds = dataset(config, records, contexts, 0)
     steps = math.ceil(len(ds)/(size*config['accumulation']))
+    if maximum and maximum > steps*args.epochs:
+        raise ValueError('Increase --epochs to reach --max-updates')
     model = build(config, prompt, device, resume=bool(last))
-    optimizer, scheduler = optimization(model, config, steps*args.epochs)
+    optimizer, scheduler = optimization(model, config, maximum or steps*args.epochs)
     start, step = checkpoint.restore(last, model, optimizer, scheduler, device, rank, size) if last else (0, 0)
     wrapped = DistributedDataParallel(model, device_ids=[device.index] if device.type == 'cuda' else None) if size > 1 else model
     writer = SummaryWriter(str(out/'tensorboard'), purge_step=step+1) if rank == 0 else None
@@ -295,6 +293,8 @@ def run(args, device, rank=0, size=1):
         if not start:
             diagnose(0)
         for epoch in range(start, args.epochs):
+            if maximum and step >= maximum:
+                break
             if epoch:
                 ds = dataset(config, records, contexts, epoch, ds.times)
             if rank == 0 and config['sampling'].get('hard_negative_fraction'):
@@ -303,7 +303,9 @@ def run(args, device, rank=0, size=1):
                            dict(total=len(ds), counts=counts,
                                 fractions={k: n/len(ds) for k, n in counts.items()}))
             step = train_epoch(wrapped, ds, config, optimizer, scheduler, step, epoch, rank, size,
-                               log if writer else None)
+                               log if writer else None,
+                               normalization_log=(lambda stats: write_json(
+                                   out/f'normalization-{epoch+1}.json', stats)) if rank == 0 else None)
             diagnose(epoch+1)
             local = checkpoint.rng_state(device)
             states = [local]*size
@@ -324,6 +326,8 @@ def main():
     parser.add_argument('--config', type=Path, default=HERE/'configs/p3_event_32b.yaml')
     parser.add_argument('--manifest', type=Path, default=OUTPUT/'manifest.json')
     parser.add_argument('--out', type=Path, required=True)
+    parser.add_argument('--experiment', help='Named recipe in configs/experiments.yaml')
+    parser.add_argument('--max-updates', type=int)
     parser.add_argument('--epochs', type=int, required=True)
     parser.add_argument('--recording')
     parser.add_argument('--prompt', type=Path)

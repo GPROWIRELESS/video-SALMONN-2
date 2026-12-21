@@ -1,0 +1,9 @@
+enabled: false
+window_seconds: 1.0
+core_seconds: 0.5
+visual_fps: 60
+prediction_stride: 0.05
+training_fraction: 0.25
+candidate_threshold: 0.25
+active_threshold: 0.50
+fusion_weight: 0.5

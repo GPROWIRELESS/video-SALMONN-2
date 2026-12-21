@@ -9,6 +9,8 @@ import numpy as np
 from .joint_data import OUTPUT, load_manifest
 from .make_folds import validate_folds
 from .prediction_io import Predictions
+from .preflight import check_upstream, stage_settings
+from .prompt_loader import load_prompt, prompt_hash
 from .replay import archives
 from .stage_context import digest, require, source_times
 from .timeline import read_json
@@ -64,6 +66,8 @@ def training_config(meta, expected, expected_digest):
     """P3 saves a copy of its training manifest next to its immutable config."""
     ckpt = Path(meta['checkpoint'])
     run = ckpt.parent.parent
+    require(all((run/f).is_file() for f in ('config.json', 'manifest.json', 'prompt.yaml')),
+            'Missing Event configuration, manifest or prompt')
     config = read_json(run/'config.json')
     require(meta['config_sha256'] == digest(run/'config.json') and
             load_manifest(run/'manifest.json') == expected and not config['fixed_windows'],
@@ -72,53 +76,53 @@ def training_config(meta, expected, expected_digest):
             == config['manifest_sha256'] == expected_digest
             and config['window'] == meta['window'] and config['stage']['mode'] == meta['stage_mode'],
             'Wrong inference configuration')
-    require({'adapter_model.safetensors', 'adapter_config.json', 'event_heads.pt'} <= set(meta['weights_sha256'])
-            and all(Path(k).name == k and digest(ckpt/k) == v for k, v in meta['weights_sha256'].items()),
-            'Event checkpoint changed')
+    for key in ('resolution', 'visual_context', 'model', 'legacy', 'localization'):
+        if key in config:
+            require(meta.get(key) == config[key], f'Wrong inference {key}')
+    if 'independent_handover' in config:
+        require(meta['independent_handover'] == (config['legacy'] or config['independent_handover']),
+                'Wrong handover policy')
+    require(config.get('training_fold') == expected.get('fold')
+            and config.get('training_parent_fold') == expected.get('parent_fold'), 'Wrong training fold')
+    require(config.get('prompt_sha256') == meta['prompt_hash'] == prompt_hash(load_prompt(run/'prompt.yaml')),
+            'Event prompt differs from training')
+    files = {'adapter_model.safetensors', 'adapter_config.json', 'event_heads.pt'}
+    if (ckpt/'context_encoder.pt').is_file() or (config['stage']['mode'] != 'none' and config['stage']['numeric']):
+        files.add('context_encoder.pt')
+    require(files == set(meta['weights_sha256']) and all(
+            Path(k).name == k and (ckpt/k).is_file() and digest(ckpt/k) == v
+            for k, v in meta['weights_sha256'].items()), 'Event checkpoint changed')
     return config
 
 
-def verify_stage_training(path, allowed, hash_value=None, *, adapter=False):
-    cfg = read_json(path/'config.json')
-    manifest = path/'manifest.json'
-    require(digest(manifest) == cfg['manifest_sha256'] and not cfg.get('init_adapter'),
-            'Unverified upstream Stage training')
-    if not adapter:
-        require(hash_value == cfg['manifest_sha256'], 'Wrong Stage manifest')
-    records = [r for r in load_manifest(manifest)['recordings'] if r['split'] == 'train']
-    require(records and all(allowed.get(r['id']) == r for r in records),
-            'Stage trained outside allowed partition')
-
-
-def check_upstream(cfg, training, metas):
-    """For OOF, also exclude held recordings from Stage initialization and inner contexts."""
-    allowed = {r['id']: r for r in training['recordings'] if r['split'] == 'train'}
-    if cfg['initialization'] == 'stage':
-        init = cfg['init_adapter']
-        ckpt = Path(init['checkpoint'])
-        require(digest(ckpt/'adapter_model.safetensors') == init['sha256'], 'Changed Stage initialization')
-        verify_stage_training(ckpt.parent, allowed, adapter=True)
-    else:
-        require(cfg['initialization'] == 'base' and not cfg['init_adapter'], 'Unknown initialization')
-    contexts = cfg['stage_files']
-    if cfg['stage']['mode'] != 'none':
-        require(set(contexts) == set(allowed), 'Incomplete Stage training context')
-    for rid, meta in contexts.items():
-        require(meta['recording_id'] == rid and meta['prediction_source'] == 'oof',
-                'Unverified Stage training context')
-        verify_stage_training(Path(meta['checkpoint']).parent,
-                              {k: v for k, v in allowed.items() if k != rid},
-                              meta['training_manifest_sha256'])
-    for m in metas:
-        if 'stage_metadata' in m:
-            meta = m['stage_metadata']
-            verify_stage_training(Path(meta['checkpoint']).parent, allowed, meta['training_manifest_sha256'])
+def fold_settings(cfg, checkpoint):
+    # Paths and file digests identify each fold, while their policies must agree.
+    omit = {'training_fold', 'training_parent_fold', 'manifest_sha256', 'stage_files',
+            'init_adapter', 'hard_negative_sha256', 'cache'}
+    settings = {k: v for k, v in cfg.items() if k not in omit}
+    settings['stage'] = {k: v for k, v in cfg['stage'].items() if k != 'caches'}
+    settings['sampling'] = {k: v for k, v in cfg.get('sampling', {}).items() if k != 'hard_negative_manifest'}
+    if 'mining' in cfg:
+        mining = cfg['mining']
+        settings['mining'] = {k: mining[k] for k in ('oof', 'settings', 'training_settings_hash')}
+        # Training-only calibration may choose different values in different folds.
+        settings['mining']['policy'] = [mining['decoder_lineage'][0]] + [
+            step['grid_hash'] for step in mining['decoder_lineage'][1:]]
+    if cfg['stage_files']:
+        settings['stage_inputs'] = stage_settings(next(iter(cfg['stage_files'].values())))
+    if cfg['init_adapter']:
+        settings['adapter_fps'] = cfg['init_adapter']['fps']
+    epoch = Path(checkpoint).name
+    require(epoch.startswith('epoch-') and epoch[6:].isdigit() and int(epoch[6:]) >= 1, 'Invalid Event epoch')
+    settings['epoch'] = int(epoch[6:])
+    return prompt_hash(settings)
 
 
 def load_split(directory, manifest_path, split, *, folds_dir=None):
     """Require exact coverage. OOF input is a parent with fold-N/<recording>/ archives."""
     primary = load_manifest(manifest_path)
-    require(not primary.get('oof') and not primary['all_train'], 'Expected primary train/val/test manifest')
+    require(not primary['all_train'] and (not primary.get('oof') or
+            (split == 'train' and 'parent_fold' not in primary)), 'Expected primary manifest or outer training split')
     if folds_dir is not None:
         require(split == 'train', 'OOF accepts only train')
         paths = sorted(Path(folds_dir).glob('fold-*.json'))
@@ -146,11 +150,19 @@ def load_split(directory, manifest_path, split, *, folds_dir=None):
         metas = [raw.metadata for raw in group.values()]
         fields = ('checkpoint', 'config_sha256', 'weights_sha256', 'prompt_hash', 'stage_mode',
                   'window', 'legacy', 'independent_handover')
-        source = {k: metas[0][k] for k in fields}
-        require(all(all(m[k] == source[k] for k in fields) for m in metas), 'Mixed checkpoints')
+        fields += ('resolution', 'visual_context', 'model', 'training_manifest_sha256')
+        fields += ('localization',)
+        source = {k: metas[0].get(k) for k in fields if k in metas[0]}
+        require(all(all(m.get(k) == source.get(k) for k in fields) for m in metas), 'Mixed checkpoints')
         cfg = training_config(metas[0], training, digest(training_path))
         check_upstream(cfg, training, metas)
         source['fold'] = training.get('fold')
+        source['training_settings_hash'] = fold_settings(cfg, source['checkpoint'])
+        if folds_dir is not None and 'stage_metadata' in metas[0]:
+            require(all('stage_metadata' in m for m in metas), 'Partial Stage coverage')
+            source['stage_settings'] = stage_settings(metas[0]['stage_metadata'])
+            require(all(m['stage_metadata'].get('manifest_sha256') == digest(manifest_path) for m in metas),
+                    'Wrong fold prediction Stage manifest')
         stage_keys = ('checkpoint', 'fps', 'training_manifest_sha256', 'prompt_sha256', 'decode_config')
         stages = [{k: m['stage_metadata'][k] for k in stage_keys} for m in metas if 'stage_metadata' in m]
         if stages:
@@ -162,8 +174,9 @@ def load_split(directory, manifest_path, split, *, folds_dir=None):
             if source['stage_mode'] != 'none' and split != 'train':
                 source['stage_input'] = stages[0]
         if sources:
-            for key in ('stage_mode', 'window', 'legacy', 'independent_handover', 'prompt_hash'):
-                require(source[key] == sources[0][key], 'Mixed fold settings')
+            for key in ('stage_mode', 'window', 'legacy', 'independent_handover', 'prompt_hash',
+                        'training_settings_hash', 'stage_settings'):
+                require(source.get(key) == sources[0].get(key), 'Mixed fold settings')
         sources.append(source)
         pairs.extend((records[k], group[k]) for k in sorted(group))
     require(len(pairs) == len(records), 'Incomplete data')

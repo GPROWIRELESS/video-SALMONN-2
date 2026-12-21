@@ -36,14 +36,16 @@ class SelectTests(TestCase):
 
     def test_lock_rejects_weights_or_decoder_changes(self):
         from SFT_v6.evaluate import check_lock
-        from SFT_v6.decode_config import load_config
+        from SFT_v6.decode_config import DEFAULT, load_config
+        from SFT_v6.provenance import decoder_lineage
         from SFT_v6.prompt_loader import prompt_hash
         with TemporaryDirectory() as d:
             path = Path(d)/'best_event.json'
             decoder = load_config()
-            write_json(path, dict(split='val', mode='fixed', source={'epoch':2}, manifest_sha256='x',
+            chain = decoder_lineage(DEFAULT, decoder)
+            write_json(path, dict(decoder_lineage=chain, split='val', mode='fixed', source={'epoch':2}, manifest_sha256='x',
                                   decoder_hash=prompt_hash(decoder)))
-            info = dict(manifest_sha256='x', sources=[{'epoch':2}])
+            info = dict(decoder_lineage=chain, manifest_sha256='x', sources=[{'epoch':2}])
             check_lock(path, info, decoder)
             with self.assertRaises(ValueError):
                 check_lock(path, dict(info, sources=[{'epoch':3}]), decoder)

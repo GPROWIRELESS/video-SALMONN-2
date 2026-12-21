@@ -6,7 +6,7 @@ from random import Random
 import numpy as np
 
 from . import joint_windows
-from .windows import EventWindow, regular_windows, training_window
+from .windows import EventWindow, make_window, regular_windows
 
 
 @dataclass(frozen=True)
@@ -15,12 +15,18 @@ class SamplingConfig:
     class_balance: str = 'sqrt'
     max_anchors_per_instance: int = 16
     budget: int | None = None  # default: one pass worth of regular windows
-    jitter: bool = True
+    jitter: bool = False
+    strategy: str | None = None
+    hard_negative_weight: float = 1.
     hard_negative_fraction: float = 0.
     hard_negative_manifest: str | None = None
     max_repeats_per_negative: int = 3
 
     def __post_init__(self):
+        if self.strategy not in (None, 'instance', 'legacy') or not 1 <= self.hard_negative_weight < float('inf'):
+            raise ValueError('Invalid strategy or hard negative weight')
+        if type(self.jitter) is not bool:
+            raise ValueError("jitter must be boolean")
         if not 0 <= self.positive_fraction <= 1 or self.class_balance not in ('natural', 'sqrt', 'uniform'):
             raise ValueError('Invalid positive fraction or class balance')
         if (not 0 <= self.hard_negative_fraction <= 1-self.positive_fraction
@@ -73,20 +79,49 @@ def _anchor_order(instances, count, settings, rng):
             yield rid, event, index//len(pool)
 
 
-def _positive(rid, event, times, config, rng, view, jitter):
-    a, b = event.start_frame, event.end_frame
+def _positive(rid, event, windows, rng, view, supplemented):
     kind = ('start', 'middle', 'end', 'random')[view % 4]
     if kind == 'random':
-        anchor = rng.randint(a, b)
+        window = rng.choice(windows)
     elif kind == 'middle':
-        anchor = int(np.searchsorted(times, (times[a-1]+times[b])/2, side='right'))
+        window = windows[len(windows)//2]
     else:
-        anchor = a if kind == 'start' else b
-    window = training_window(times, config, anchor, rng, jitter)
-    missed = not any(a <= q <= b for q in window.query_frames)
-    if missed:
-        window = replace(window, query_frames=tuple(sorted((*window.query_frames, anchor))))
-    return Sample(rid, window, 'positive', event.instance_id, kind, missed)
+        window = windows[0 if kind == 'start' else -1]
+    return Sample(rid, window, 'positive', event.instance_id, kind, supplemented)
+
+
+def _supplement(axis, config, event, windows):
+    """Only for instances missed by the entire grid. Keep the normal query count."""
+    q = (event.start_frame + event.end_frame)//2
+    t = axis[q-1]
+    for w in windows:
+        if w.core_start_seconds <= t < w.core_end_seconds:
+            queries = list(w.query_frames)
+            nearest = min(range(len(queries)), key=lambda i: abs(queries[i]-q))
+            queries[nearest] = q
+            return replace(w, query_frames=tuple(sorted(queries)))
+    # Extremely slow sources can have a core with no distinct query frame.
+    start = int(t/config.core_seconds)*config.core_seconds
+    return make_window(axis, config, start, min(start+config.core_seconds, axis[-1]), [q])
+
+
+def _grid(axis, config, events, phase):
+    """Assign queries before selecting examples, including when jitter is enabled."""
+    grid = regular_windows(axis, config)
+    if phase == .5:
+        return grid, grid
+    shifted = regular_windows(axis, config, phase=phase)
+    # Preserve the mined core IDs and never turn an already covered event into
+    # a training-only exception. Fall back for the whole recording, all classes.
+    if [w.core_start_seconds for w in shifted] != [w.core_start_seconds for w in grid]:
+        return grid, grid
+
+    def coverage(windows):
+        frames = np.array([q for w in windows for q in w.query_frames])
+        return {e.instance_id for e in events if
+                frames.searchsorted(e.start_frame) < frames.searchsorted(e.end_frame, side='right')}
+
+    return grid, shifted if coverage(grid) <= coverage(shifted) else grid
 
 
 def safe_background(start, end, spans, margin):
@@ -117,7 +152,10 @@ def training_schedule(records, times, instances, config, settings=SamplingConfig
     if set(instances) != {r['id'] for r in records}:
         raise ValueError('Instance IDs must correspond to the training set')
     rng = Random(f'{seed}:{epoch}')
+    phase = rng.uniform(.1, .9) if settings.jitter else .5
     background, hard = [], []
+    positives = defaultdict(list)
+    supplemented = set()
     if bool(settings.hard_negative_fraction) != (negatives is not None):
         raise ValueError('Missing or unexpected hard negatives')
     cores, margin = hard_cores(records, config, negatives) if negatives is not None else ({}, 0.)
@@ -126,17 +164,26 @@ def training_schedule(records, times, instances, config, settings=SamplingConfig
         rid = record['id']
         axis = times[rid]
         spans = [(axis[e.start_frame-1], axis[e.end_frame]) for e in instances[rid]]
-        regular = regular_windows(axis, config)
+        original, regular = _grid(axis, config, instances[rid], phase)
         regular_count += len(regular)
         for index, window in enumerate(regular):
+            hits = [e for e in instances[rid] if any(
+                e.start_frame <= q <= e.end_frame for q in window.query_frames)]
+            for e in hits:
+                positives[rid, e.instance_id].append(window)
             if (rid, index) in cores:
                 frame = cores.pop((rid, index))
-                if (frame not in window.query_frames or
+                if (hits or frame not in original[index].query_frames or
                         not safe_background(window.core_start_seconds, window.core_end_seconds, spans, margin)):
                     raise ValueError('Unsafe or misaligned hard negative')
                 hard.append(Sample(rid, window, 'hard_negative'))
-            elif safe_background(window.core_start_seconds, window.core_end_seconds, spans, 0.):
+            elif not hits and safe_background(window.core_start_seconds, window.core_end_seconds, spans, 0.):
                 background.append(Sample(rid, window, 'background'))
+        for e in instances[rid]:
+            key = rid, e.instance_id
+            if not positives[key]:
+                positives[key].append(_supplement(axis, config, e, regular))
+                supplemented.add(key)
     budget = settings.budget or regular_count
     n_positive = round(budget*settings.positive_fraction)
     if cores:
@@ -145,7 +192,8 @@ def training_schedule(records, times, instances, config, settings=SamplingConfig
                  len(hard)*settings.max_repeats_per_negative, budget-n_positive)
     if budget > n_positive+n_hard and not background:
         raise ValueError('No background cores available for requested negative budget')
-    schedule = [_positive(rid, event, times[rid], config, rng, index+epoch, settings.jitter)
+    schedule = [_positive(rid, event, positives[rid, event.instance_id], rng, index+epoch,
+                          (rid, event.instance_id) in supplemented)
                 for rid, event, index in _anchor_order(instances, n_positive, settings, rng)]
     while len(schedule) < n_positive+n_hard:
         rng.shuffle(hard)

@@ -61,6 +61,7 @@ class SamplerTests(TestCase):
         sample, = [s for s in plan if s.instance_id]
         self.assertTrue(sample.supplemented)
         self.assertEqual(sample.window.query_frames.count(1), 1)
+        self.assertEqual(len(sample.window.query_frames), 10)
         # A missed event still disqualifies the core from the negative pool.
         self.assertTrue(all(s.window.core_start_seconds >= 1 for s in plan if not s.instance_id))
 
@@ -88,6 +89,12 @@ class SamplerTests(TestCase):
         self.assertEqual(plan, build())
         self.assertEqual(Counter(s.sample_type for s in plan), dict(positive=9, hard_negative=3, background=8))
         self.assertTrue(all(s.window != frames[9] for s in plan if s.sample_type == 'background'))
+        from dataclasses import replace
+        settings = replace(settings, jitter=True)
+        shifted = build()
+        phases = {s.window.query_frames[0] % 60 for s in shifted}
+        self.assertEqual(len(phases), 1)
+        self.assertIn('hard_negative', {s.sample_type for s in shifted})
         for bad in ([row(9), row(9)], [row(2)], [dict(row(9), recording='missing')]):
             manifest['samples'] = bad
             with self.assertRaises(ValueError):

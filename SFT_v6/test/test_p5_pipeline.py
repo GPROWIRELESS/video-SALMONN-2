@@ -12,7 +12,7 @@ from SFT_v6.inference_runtime import load_model, predict_record
 from SFT_v6.joint_data import STAGES, interval
 from SFT_v6.mine import mine
 from SFT_v6.prediction_io import Predictions
-from SFT_v6.prompt_loader import load_prompt, save_prompt
+from SFT_v6.prompt_loader import load_prompt, prompt_hash, save_prompt
 from SFT_v6.sampler import SamplingConfig
 from SFT_v6.select_best import select
 from SFT_v6.stage_context import digest
@@ -37,7 +37,8 @@ class PipelineTests(TestCase):
                 record['target']['left']['events'] = [interval('drop ring', 1, 6), interval('unknown', 7, 24)]
             write_json(manifest, primary)
             run = root/'run'
-            cfg = dict(rank=2, alpha=4, model='tiny', initialization='base', init_adapter=None,
+            cfg = dict(prompt_sha256=prompt_hash(load_prompt(HERE/'prompts/v6_32b/event.yaml')),
+                       rank=2, alpha=4, model='tiny', initialization='base', init_adapter=None,
                        fixed_windows=0, manifest_sha256=digest(manifest), stage_files={},
                        window=vars(ds.config), resolution=[64, 64], visual_context=ds.visual_context,
                        legacy=False, independent_handover=False, stage=dict(mode='none'))
@@ -76,12 +77,27 @@ class PipelineTests(TestCase):
                                   hard_negative_manifest=str(root/'mined/hard_negatives.json'))
             ds = EventDataset(records, 'train', times_by_id=times, sampling=conf)
             self.assertEqual(sum(s.sample_type == 'hard_negative' for s in ds.samples), 2)
+            from SFT_v6.inspect_p3 import inspect
+            from SFT_v6.train import configuration
+            cfg = configuration(HERE/'configs/p3_event_32b.yaml', base=True)
+            cfg['sampling'].update(vars(conf))
+            # Synthetic video files have no pixels. Exercise the real sampler and preflight.
+            with (patch('SFT_v6.event_dataset.open_video'), patch('SFT_v6.inspect_p3.open_video'),
+                  patch('SFT_v6.event_dataset.video_times', return_value=raw.times),
+                  patch('SFT_v6.inspect_p3.VideoProcessor') as processor):
+                processor.return_value.inputs.return_value = (
+                    dict(video_grid_thw=torch.ones((1, 3), dtype=torch.int), input_ids=torch.ones(1)), [0])
+                processor.return_value.pixels.return_value = [0]
+                report = inspect(cfg, manifest)
+            self.assertEqual(report['windows'], len(ds))
+            self.assertEqual(cfg['hard_negative_sha256'], digest(conf.hard_negative_manifest))
 
     def test_fold_validation_uses_training_oof_context(self):
         from SFT_v6.inference_runtime import stage_for_record
         from SFT_v6.test.test_stage_context import example
         ctx = example()
-        ctx.metadata.update(video_sha256=digest(__file__), fold=1, prediction_source='oof')
+        ctx.metadata.update(video_sha256=digest(__file__), fold=1, fixed_epoch=4, training_ids=['other'],
+                            prediction_source='oof')
         cfg = dict(stage=dict(mode='predicted'), training_fold=1)
         rec = dict(id='demo', video=__file__, split='val')
         with TemporaryDirectory() as tmp:

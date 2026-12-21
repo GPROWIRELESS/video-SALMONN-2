@@ -75,8 +75,45 @@ def _signals(raw, label, hands, settings):
     start, end = (_sigmoid(field(f'event_{side}_proximity_logits')).mean(1) for side in ('start', 'end'))
     before, after = (_sigmoid(field(f'event_continues_{side}_visual_window_logits'))
                      for side in ('before', 'after'))
+    policy = raw.metadata.get('localization', {})
+    if not policy.get('heatmap', True):
+        start.fill(0)
+        end.fill(0)
+    if not policy.get('continuation', True):
+        before.fill(0)
+        after.fill(0)
     return Signals(prob, start, end, before.mean(1), after.mean(1),
                    (field('seconds_since_start'), field('seconds_until_end')), (before, after), competing)
+
+
+def _restart_in_gap(s, times, rule, left, right):
+    """Only ordered local end/start peaks indicate two attempts across a gap."""
+    i, j = left[-1], right[0]
+
+    def peaks(values, lo, hi):
+        return [k for k in range(lo, hi) if values[k] >= rule.peak_threshold
+                and (k == 0 or values[k] > values[k-1])
+                and (k+1 == len(values) or values[k] >= values[k+1])]
+
+    ends, starts = peaks(s.end, i, j), peaks(s.start, i+1, j+1)
+    if not ends or not starts or ends[0] > starts[-1]:
+        return False
+    if ends[0] < starts[-1]:
+        return True
+    # A single query can represent both endpoints. Only active queries have
+    # supervised distances. Look for visible estimates on either side of it.
+    if not s.distances or rule.method == 'midpoint':
+        return False
+    peak = times[ends[0]]
+    estimates = []
+    for side, run in ((1, left), (0, right)):
+        visible = s.continuation[side][run] < rule.continuation_threshold
+        proposed = times[run, None] + (1 if side else -1)*s.distances[side][run]
+        keep = visible & (abs(proposed-peak) <= rule.search_radius_seconds+1e-9)
+        if not keep.any():
+            return False
+        estimates.append(np.median(proposed[keep]))
+    return times[i] <= estimates[0] < estimates[1]-1e-6 <= times[j]
 
 
 def _candidates(signals, times, rule, stats):
@@ -109,12 +146,11 @@ def _candidates(signals, times, rule, stats):
             i, j = parts[-1][-1], run[0]
             # Measure uncovered time between midpoint boundaries, not peak-to-peak distance.
             gap = ((times[j]+times[j-1]) - (times[i]+times[i+1]))/2
-            stop_restart = (s.end[i:j].max() >= rule.peak_threshold
-                            and s.start[i+1:j+1].max() >= rule.peak_threshold)
             link = (rule.enabled and j > i+1 and gap <= rule.max_gap_seconds+1e-9
                     and (s.after[i] >= rule.continuation_threshold or s.before[j] >= rule.continuation_threshold)
                     and not s.competing[i+1:j].any()
-                    and not (rule.prevent_boundary_conflict and stop_restart))
+                    and not (rule.prevent_boundary_conflict
+                             and _restart_in_gap(s, times, rule, parts[-1], run)))
             if link:
                 stats['bridges'] += 1
             else:
@@ -174,6 +210,8 @@ class Decoder:
             proposed = self.times[indices, None] + (1 if side else -1)*s.distances[side][indices]
             first, last = (axis[limit[indices]-1, None] for limit in self.limits)
             invalid = (proposed < first-1e-5) | (proposed > last+1e-5)
+            if self.raw.metadata.get('localization', {}).get('mode') == 'full':
+                invalid.fill(False)
             self.stats['rejected_distances'] += int((visible & invalid).sum())
             weights = p * visible * ~invalid
         keep = weights > 0

@@ -88,6 +88,17 @@ class StageContext:
         require(set(arrays) == keys, 'Unexpected cache fields')
         self.transitions.sort(key=lambda t: t['frame'])
 
+    def verify_video(self, video):
+        # Equal file sizes and timestamps do not prove frame content is unchanged.
+        require(self.metadata.get('video_sha256') == digest(video),
+                f"{self.metadata['recording_id']}: Stage cache belongs to a different video")
+
+    def prediction_metadata(self):
+        return dict(stage_timeline=self.timeline, stage_metadata=self.metadata,
+                    stage_query_frames=self.arrays['queries'].tolist(),
+                    stage_probabilities={k: v.tolist() for k, v in self.arrays.items()
+                                         if k not in ('queries', 'times')})
+
     def save(self, directory):
         directory = Path(directory)
         directory.mkdir(parents=True, exist_ok=False)
@@ -116,6 +127,9 @@ class StageContext:
                 and meta['checkpoint'] == header['checkpoint']
                 and meta['prompt_sha256'] == header['prompt_sha256']
                 and meta['decode_config'] == header['decode_config'], 'Mixed Stage runs')
+        for field in ('manifest_sha256', 'training_manifest_sha256', 'fold', 'parent_fold',
+                      'fixed_epoch', 'training_ids'):
+            require(header.get(field) == meta.get(field), f'Mixed Stage {field}')
         require(fps is None or fps == meta['fps'], 'Wrong Stage FPS')
         require(source is None or source == meta['prediction_source'], 'Wrong prediction source')
         require(meta.pop('files') == {name: digest(directory/name) for name in FILES},

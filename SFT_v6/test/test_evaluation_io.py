@@ -8,6 +8,7 @@ from SFT_v6.decode import decode
 from SFT_v6.decode_config import load_config
 from SFT_v6.evaluation_io import check_record, load_split, output_directory
 from SFT_v6.joint_data import SEPARATE_RECORDINGS, STAGES, interval
+from SFT_v6.prompt_loader import prompt_hash
 from SFT_v6.stage_context import digest
 from SFT_v6.test.test_decode import fixture
 from SFT_v6.timeline import TRACKS, read_json, write_json
@@ -37,7 +38,10 @@ def create_manifest(root):
 
 def save_run(root, manifest, folder, split='val', epoch=1):
     raw = fixture(('drop ring', 22, 50))
-    cfg = dict(manifest_sha256=digest(manifest), initialization='base', init_adapter=None,
+    prompt = {'prompt': 'tiny'}
+    write_json(root/'prompt.yaml', prompt)
+    cfg = dict(prompt_sha256=prompt_hash(prompt), training_fold=read_json(manifest).get('fold'),
+               training_parent_fold=read_json(manifest).get('parent_fold'), manifest_sha256=digest(manifest), initialization='base', init_adapter=None,
                fixed_windows=0, stage=dict(mode='none'), stage_files={}, window=raw.metadata['window'])
     path = root/'checkpoints'/f'epoch-{epoch}'
     path.mkdir(parents=True)
@@ -53,7 +57,7 @@ def save_run(root, manifest, folder, split='val', epoch=1):
             continue
         stat = Path(r['video']).stat()
         raw.metadata.update(recording_id=r['id'], checkpoint=str(path), config_sha256=digest(root/'config.json'),
-                            weights_sha256=files, prompt_hash='tiny', stage_mode='none',
+                            weights_sha256=files, prompt_hash=prompt_hash(prompt), stage_mode='none',
                             video=[r['video'], stat.st_size, stat.st_mtime_ns])
         raw.save(folder/r['id'])
 

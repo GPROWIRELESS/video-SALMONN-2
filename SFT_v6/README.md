@@ -2,6 +2,10 @@
 
 [研究计划](plan/README.md) 的 P2 已完成短窗口、实例采样和边界标签生成。已用 CPU 核对 8 条训练录像和 2 条验证录像。这里的 E00、E02 等名称表示窗口参数，未运行这些模型实验。P3 训练代码已接入，真实 32B 验收暂缓。P4 已完成代码和 CPU 检查，仍待正式 32B Event checkpoint 验收。[P5](plan/p5.md) 已接入离线评估、校准、难负样本挖掘、选模和合并导出。
 
+## 第六版第一批修复
+
+[修复计划](plan/v6_1_repair_plan.md)与[复查结果及使用说明](plan/v6_1_repair_report.md)记录 R1–R4 的行为变化。下方各步的旧日志保留为历史对照。当前统一时间网格、整轮损失归一化、嵌套分折和来源检查以修复报告为准。
+
 ## P5 · Event 离线评估与选模
 
 [运行命令、指标定义和验收范围](plan/p5.md) · [评估配置](configs/p5_evaluation.yaml) · [阈值搜索配置](configs/p5_calibration.yaml) · [难负样本配置](configs/p5_mining.yaml)
@@ -16,7 +20,7 @@
 ```
 
 - [评估](evaluate.py)按录像、手和 Event 类别匹配。结果目录中先看 `report.md`、`metrics.json`、`false_positives.csv` 和 `false_negatives.csv`。
-- [选模](select_best.py)比较同一运行中各轮完整验证结果，按交并比至少 0.5 时的微平均 F1（精确率与召回率的调和平均数）优先排序。保留 `selection/best_event.json` 和解码配置，只引用 Event 权重。
+- [选模](select_best.py)比较同一运行中各轮完整验证结果，按交并比至少 0.5 时的微平均 F1（精确率与召回率的调和平均数）优先排序。保留 `selection/best_event.json`、解码配置和同目录的 `decoder_provenance.json`（解码配置来源记录）。选模前重新核对配置、提示词和所有推理权重。
 - [正式校准](calibrate.py)使用训练集内的 Event 折外预测。验证集扫描仅供诊断。[挖掘](mine.py)只使用训练录像，难负样本采样默认关闭。[合并导出](export.py)必须有匹配的 Stage 预测。
 - [测试记录](../output/joint_sft_v6/p5_cpu/unittest.log)共 114 项通过。[理想输入检查](../output/joint_sft_v6/p5_cpu/verified/inspection.json)验证真实时间轴上的区间还原。正式 32B Event 模型成绩尚待实测。
 
@@ -89,7 +93,7 @@ CUDA_VISIBLE_DEVICES="" OMP_NUM_THREADS=1 GLOO_SOCKET_IFNAME=lo .venv/bin/python
 
 首轮通过后另开目录做固定 8–16 窗过拟合检查。对比 `fixed-0.json` 与每轮 `fixed-N.json` 的正负例概率、端点绝对误差和跨窗判断准确率。还需对比缓存开关、验证多卡、测量显存和吞吐。正式训练未排期。
 
-[训练入口](train.py)支持 `--base` 原始基座或 `--init-adapter` 指定 Stage LoRA。默认解析 32B、8 FPS Stage 的最佳检查点，本次核对为第 4 轮。多卡使用 `torchrun --nproc-per-node=<卡数> -m SFT_v6.train`，每卡完整加载一个模型副本。每轮写入 [Event 检查点](checkpoint.py)。`--resume` 从同目录最近完整轮次恢复，要求配置、目标总轮数、数据清单和进程数一致。Stage 仅记录引用。P4 负责解码，P5 负责正式评估和选模。
+[训练入口](train.py)支持 `--base` 原始基座或 `--init-adapter` 指定 Stage LoRA。主清单默认解析 32B（约 320 亿参数）、8 FPS（每秒 8 帧）Stage 的最佳检查点，本次核对为第 4 轮。折内运行使用 `--base`，或配置 `stage_init_epoch` 并直接指定本折对应的轮次目录。多卡使用 `torchrun --nproc-per-node=<卡数> -m SFT_v6.train`，每卡完整加载一个模型副本。每轮写入 [Event 检查点](checkpoint.py)。`--resume` 从同目录最近完整轮次恢复，要求配置、目标总轮数、数据清单和进程数一致。Stage 仅记录引用。P4 负责解码，P5 负责正式评估和选模。
 
 
 ## P2 检查结果
@@ -104,7 +108,7 @@ CUDA_VISIBLE_DEVICES="" OMP_NUM_THREADS=1 GLOO_SOCKET_IFNAME=lo .venv/bin/python
 覆盖指至少一个规则查询落入标注段，无补样。0.25 秒网格漏掉训练录像 `23252_0` 右手第 17366–17377 帧的 `PSM hit ECM`，约 0.20 秒。验证集两种网格均覆盖全部事件，单凭覆盖无法推断模型召回率。
 
 - 2 秒 × 60 FPS、0.1 秒查询时，规则网格训练集有 5,801 个正查询位置（按手和类计）。其中 669 个看见两端，1,003 个只看见起点，1,089 个只看见终点，3,040 个均不可见。P3 计算距离损失时须分别使用两端掩码。
-- [采样模拟](../output/joint_sft_v6/p2/sampling_summary.json) 使用种子 2025、第 0 轮。2,671 窗中 1,202 正窗、1,469 背景窗，覆盖全部 177 个训练物理实例。实际正分类位置为 12,664 / 480,330（2.64%）。[逐实例次数](../output/joint_sft_v6/p2/instance_sampling.csv)同时列出主采样次数和连带出现次数。
+- [修复前采样模拟](../output/joint_sft_v6/p2/sampling_summary.json) 使用种子 2025、第 0 轮。2,671 窗中 1,202 正窗、1,469 背景窗，覆盖全部 177 个训练物理实例。实际正分类位置为 12,664 / 480,330（2.64%）。[逐实例次数](../output/joint_sft_v6/p2/instance_sampling.csv)同时列出主采样次数和连带出现次数。
 - [双手配对](../output/joint_sft_v6/p2/handover_pairs.csv)在训练和验证中各有 15 次交接，无未配对标注。每条录像抽取中间一个窗口，对比批量解码与单帧读取在首、中、末三个位置上的像素，30 次一致。[帧号及查询样例](../output/joint_sft_v6/p2/examples.json)
 - 单独以 `legacy=True` 核对旧训练策略。4 秒、60 FPS、查询间隔 0.25 秒、正窗比例 50% 时得到 4,246 窗，其中 2,123 个正窗，与历史计数一致。改为 45% 正窗后，0.1 秒查询得到 3,810 窗，0.25 秒查询得到 3,860 窗。E02d 对照需要控制训练更新数。
 
@@ -147,7 +151,7 @@ inference = EventDataset([dict(id=video['id'], video=video['video'])], 'inferenc
 
 |模式|数据来源|窗口与标签|
 |---|---|---|
-|`train`|训练集|固定预算，实例采样、时间抖动和必要的正查询补样|
+|`train`|训练集|固定预算，统一网格实例采样，默认关闭时间抖动，仅为漏采实例补监督|
 |`grid`|训练集|规则网格，生成监督供检查|
 |`validation`|验证集|先生成规则窗口，再独立生成评估标签|
 |`inference`|无须标注|仅输入和录像 ID，不读取真实标签|
@@ -178,9 +182,9 @@ inference = EventDataset([dict(id=video['id'], video=video['video'])], 'inferenc
 
 ### 训练采样决策
 
-[sampler.py](sampler.py) 默认按一遍规则窗口数设置预算，正窗取 45% 四舍五入，其余从核心区与任一事件无交集的窗口中抽取。每个物理实例至少一个主采样名额。按类别实例数的平方根分配额度，类内打乱后循环抽取，支持 `natural`、`sqrt`、`uniform`。同一实例轮换起点、中点、终点和随机位置。训练可抖动核心区与查询相位，漏掉主事件时增加一个事件内查询。
+[sampler.py](sampler.py) 默认按一遍规则窗口数设置预算，正窗取 45% 四舍五入，其余从核心区与任一事件无交集的窗口中抽取。每个物理实例至少一个主采样名额。按类别实例数的平方根分配额度，类内打乱后循环抽取，支持 `natural`、`sqrt`、`uniform`。同一实例轮换取覆盖该实例的首窗、中间窗、末窗和随机窗。默认关闭抖动。启用 `sampling.jitter` 后正窗、背景窗和难负窗共用该轮的时间偏移。仅当整条录像的网格漏掉某个实例时，训练才替换最近查询以覆盖它。
 
-单实例每轮主采样上限先取 16 次，约为这次平均 6.8 次的 2.4 倍。训练中右到左交接仅 4 个物理实例，因此总计最多 64 个主采样名额。上限不限制其他窗口中自然出现的事件。`instance_positive_weight` 按一轮内该实例实际正查询位置数取倒数，含两手与连带出现位置。预算不足、重复上限无法满足配额或缺少背景池时明确报错，可用 `--budget` 和 `--max-anchors` 调整。难负例留给 E07。
+单实例每轮主采样上限先取 16 次，约为这次平均 6.8 次的 2.4 倍。训练中右到左交接仅 4 个物理实例，因此总计最多 64 个主采样名额。上限不限制其他窗口中自然出现的 Event。`instance_positive_weight` 保留为采样诊断值。正式损失由[整轮归一化](loss_normalization.py)根据每项有效监督分别计数，计入连带出现的实例。每轮检查 `normalization-轮次.json`。预算不足、重复上限无法满足配额或缺少背景池时明确报错，可用 `--budget` 和 `--max-anchors` 调整。难负例默认关闭。
 
 ---
 
@@ -257,7 +261,7 @@ done
 |`none`|关闭 Stage 上下文，直接返回空值|
 |`in_sample`|Stage 训练时见过的训练录像，报告中需注明可能偏乐观|
 |`held_out`|Stage 训练未见的验证或测试录像。验证录像可能参与过选模|
-|`oof`（Out-of-Fold，折外预测）|指定 `--splits train --fold N --stage-run <该折实验目录>`，仅接受训练清单与第 N 折一致的模型，仅处理该折留出的录像。每折独立目录|
+|`oof`（Out-of-Fold，折外预测）|指定 `--splits train --fold N --stage-run <该折的checkpoints目录> --stage-epoch K`。轮次 K 需事先固定，读取该轮的验证预测，只处理第 N 折留出的录像。每折独立目录|
 
 ```python
 from SFT_v6.stage_context import StageContext

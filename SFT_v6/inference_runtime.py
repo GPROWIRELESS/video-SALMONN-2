@@ -21,6 +21,8 @@ def load_model(checkpoint, device):
     root = path.parent.parent
     cfg = read_json(root/'config.json')
     prompt = load_prompt(root/'prompt.yaml')
+    if cfg.get('prompt_sha256') != prompt_hash(prompt):
+        raise ValueError('Event prompt differs from training')
     adapter = read_json(path/'adapter_config.json')
     base = adapter.get('base_model_name_or_path')
     if (adapter['r'] != cfg['rank'] or adapter['lora_alpha'] != cfg['alpha']
@@ -58,10 +60,17 @@ def stage_for_record(record, cfg, caches):
     outer = cfg.get('training_fold') if record.get('split') == 'val' else None
     source = 'oof' if record.get('split') == 'train' or outer else 'held_out'
     ctx = StageContext.load(options[0], rid, source=source, fps=next(iter(rates), None))
-    if outer and ctx.metadata.get('fold') != outer:
+    if outer and (ctx.metadata.get('fold') != outer or
+                  ctx.metadata.get('parent_fold') != cfg.get('training_parent_fold')):
         raise ValueError(f'{rid}: expected Stage context from outer fold {outer}')
-    if ctx.metadata['video_sha256'] != digest(record['video']):
-        raise ValueError(f'{rid}: Stage cache belongs to a different video')
+    if source == 'oof':
+        epoch = ctx.metadata.get('fixed_epoch')
+        if (type(epoch) is not int or epoch < 1 or Path(ctx.metadata['checkpoint']).name != f'epoch-{epoch}'
+                or rid in ctx.metadata.get('training_ids', [rid])):
+            raise ValueError(f'{rid}: invalid fixed Stage epoch or training records')
+    if not outer and 'manifest_sha256' in cfg and ctx.metadata.get('manifest_sha256') != cfg['manifest_sha256']:
+        raise ValueError(f'{rid}: wrong Stage cache manifest')
+    ctx.verify_video(record['video'])
     return ctx
 
 
@@ -90,13 +99,9 @@ def predict_record(model, config, provenance, record, caches=()):
         chunks.append(dict(query_frames=q['frame_ids'],
                            **{name: t.float().cpu().numpy() for name, t in out.items()}))
     arrays = {key: np.concatenate([chunk[key] for chunk in chunks]) for key in chunks[0]}
-    stage_info = {}
-    if ctx:
-        # Keep the source Stage evidence for re-scoring new segment boundaries.
-        stage_info = dict(stage_timeline=ctx.timeline, stage_metadata=ctx.metadata,
-                          stage_query_frames=ctx.arrays['queries'].tolist(),
-                          stage_probabilities={k: v.tolist() for k, v in ctx.arrays.items()
-                                               if k not in ('queries', 'times')})
+    stage_info = ctx.prediction_metadata() if ctx else {}
+    if 'localization' in config:
+        stage_info['localization'] = config['localization']
     return Predictions.from_dataset(ds, arrays, independent_handover=config['independent_handover'],
                                     video=video_id, stage_mode=options['mode'], resolution=config['resolution'],
                                     visual_context=config['visual_context'], **stage_info, **provenance)
