@@ -1,0 +1,4 @@
+# Overrides p3_event_32b.yaml for single-recording diagnostics only.
+fixed_windows: 8
+accumulation: 1
+cache: {directory: null, ram_mb: 512}

@@ -1,0 +1,34 @@
+version: 1
+classification:
+  on_threshold: 0.50
+  off_threshold: 0.30
+  smoothing: none
+  allow_single_peak: true
+linking:
+  enabled: true
+  max_gap_seconds: 0.20
+  continuation_threshold: 0.50
+  prevent_boundary_conflict: true
+boundary:
+  method: hybrid
+  search_radius_seconds: 0.30
+  peak_threshold: 0.50
+  regression_fusion: weighted_median
+  fallback: midpoint
+handover:
+  policy: checkpoint
+  shared_boundaries: true
+stage:
+  hard_gate: false
+  snap_to_transition: false
+  save_context_metadata: true
+per_class:
+  "drop ring": {}
+  "handover_l_r": {}
+  "handover_r_l": {}
+  "PSM out of view": {}
+  "PSM hit spikes": {}
+  "PSM hit PSM": {}
+  "PSM hit ECM": {}
+  "wrong spikes": {}
+  "ring bounce": {}

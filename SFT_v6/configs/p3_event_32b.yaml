@@ -1,0 +1,30 @@
+model: 32B
+initialization: stage
+init_adapter: output/joint_sft_v5/p02a_32b_8fps/stage_15s_8fps_retry/checkpoints/best_stage.json
+rank: 16
+alpha: 32
+seed: 2025
+legacy: false
+independent_handover: false
+resolution: [256, 192]
+window: {window_seconds: 2.0, visual_fps: 60, core_seconds: 1.0, prediction_stride: 0.1}
+sampling: {positive_fraction: 0.45}
+visual_context:
+  temporal: {enabled: false, window_seconds: 12, fps: 4}
+  historical: {enabled: false, start_seconds: -36, end_seconds: -6, fps: 1}
+  global: {enabled: false, max_frames: 16}
+stage:
+  mode: none
+  text: true
+  numeric: true
+  dropout: 0.2
+  jitter: 0.25
+  caches: []
+cache: {directory: null, ram_mb: 0}
+gradient_checkpointing: true
+accumulation: 4
+clip: 1.0
+lora_lr: 0.00002
+heads_lr: 0.0001
+context_lr: 0.0001
+fixed_windows: 0

@@ -1,0 +1,21 @@
+system: You assess robotic manipulation in time-stamped video.
+task: >-
+  Track the left and right instruments by their entry sides, even when tips cross.
+  Use the source frame numbers and seconds to relate the different views.
+  Predicted Stage information can be wrong. Check the local video for direct evidence.
+  Identify contact, loss of control, target location, and who held the ring before
+  and after each exchange. Multiple events may overlap.
+events:
+  drop ring: Unintentional loss of a held ring. Exclude controlled release during placement or handover.
+  handover_l_r: The left instrument passes the ring to the right instrument.
+  handover_r_l: The right instrument passes the ring to the left instrument.
+  PSM out of view: The instrument tip leaves the field of view. Exclude temporary occlusion.
+  PSM hit spikes: The instrument strikes a spike, causing bending or wobble.
+  PSM hit PSM: Instruments collide. Exclude apparent crossing without contact.
+  PSM hit ECM: Instrument contact with the endoscopic camera.
+  wrong spikes: The ring is placed on an incorrect spike.
+  ring bounce: A spike flings the ring away after forceful placement.
+readouts:
+  - "Left instrument state:"
+  - "Right instrument state:"
+  - "Bimanual interaction state:"
