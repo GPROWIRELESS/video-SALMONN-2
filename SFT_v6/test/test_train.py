@@ -61,3 +61,16 @@ class TrainTest(TestCase):
                 metrics = read_json(args.out/f'fixed-{i}.json')
                 self.assertIn('positive_probability', metrics)
                 self.assertIn('continuation_accuracy', metrics)
+
+    def test_mining_config_guard(self):
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        with TemporaryDirectory() as tmp:
+            path = Path(tmp)/'mine.yaml'
+            sampling = 'sampling: {hard_negative_fraction: 0.30, hard_negative_manifest: x}\n'
+            for invalid in ('legacy: true', 'fixed_windows: 8'):
+                path.write_text(sampling+invalid)
+                with self.assertRaisesRegex(ValueError, 'regular Event'):
+                    configuration(path, base=True)
+            path.write_text(sampling)
+            self.assertEqual(configuration(path, base=True)['sampling']['hard_negative_fraction'], .3)

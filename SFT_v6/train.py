@@ -1,6 +1,6 @@
 """Event SFT. Run from the repository root with python -m SFT_v6.train."""
 import argparse
-from collections import defaultdict
+from collections import Counter, defaultdict
 from contextlib import nullcontext
 import json
 import math
@@ -58,6 +58,9 @@ def configuration(path, *, init_adapter=None, base=False):
         raise ValueError('Stage conditioning requires cache directories and text or numeric features')
     if set(config['visual_context']) != {'temporal', 'historical', 'global'}:
         raise ValueError('Configure local FPS in window.visual_fps. Unknown additional view')
+    sampling = SamplingConfig(**config['sampling'])
+    if sampling.hard_negative_fraction and (config['legacy'] or config['fixed_windows']):
+        raise ValueError('Hard negatives require regular Event training')
     if config['legacy'] and (stage['mode'] != 'none' or config['fixed_windows'] or
                              any(v['enabled'] for v in config['visual_context'].values())):
         raise ValueError('Legacy controls use local video, original sampling and no Stage context')
@@ -85,6 +88,8 @@ def load_contexts(records, stage, source='oof'):
 
 def dataset(config, records, contexts, epoch, times=None):
     sampling = SamplingConfig(**config['sampling'])
+    if sampling.hard_negative_fraction and digest(sampling.hard_negative_manifest) != config['hard_negative_sha256']:
+        raise ValueError('Hard negative file changed during training')
     fixed = config['fixed_windows']
     ds = EventDataset(records, 'grid' if fixed else 'train', WindowConfig(**config['window']),
                       seed=config['seed'], sampling=sampling, epoch=epoch, times_by_id=times,
@@ -224,6 +229,13 @@ def run(args, device, rank=0, size=1):
     config = configuration(args.config, init_adapter=args.init_adapter, base=args.base)
     config.update(epochs=args.epochs, world_size=size, manifest_sha256=digest(args.manifest))
     manifest = load_manifest(args.manifest)
+    if manifest.get('oof'):
+        config['training_fold'] = manifest['fold']
+    negatives = config['sampling'].get('hard_negative_manifest')
+    if negatives:
+        if read_json(negatives)['provenance']['manifest_sha256'] != config['manifest_sha256']:
+            raise ValueError('Different training manifest for hard negatives')
+        config['hard_negative_sha256'] = digest(negatives)
     records = [r for r in manifest['recordings'] if r['split'] == 'train']
     if config['fixed_windows']:
         records = [next(r for r in records if r['id'] == args.recording)] if args.recording else records[:1]
@@ -285,6 +297,11 @@ def run(args, device, rank=0, size=1):
         for epoch in range(start, args.epochs):
             if epoch:
                 ds = dataset(config, records, contexts, epoch, ds.times)
+            if rank == 0 and config['sampling'].get('hard_negative_fraction'):
+                counts = Counter(sample.sample_type for sample in ds.samples)
+                write_json(out/f'sampling-{epoch+1}.json',
+                           dict(total=len(ds), counts=counts,
+                                fractions={k: n/len(ds) for k, n in counts.items()}))
             step = train_epoch(wrapped, ds, config, optimizer, scheduler, step, epoch, rank, size,
                                log if writer else None)
             diagnose(epoch+1)

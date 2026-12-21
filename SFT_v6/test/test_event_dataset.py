@@ -80,3 +80,22 @@ class DatasetTests(TestCase):
         ctx.metadata['recording_id'] = 'different'
         with self.assertRaisesRegex(ValueError, 'mismatch'):
             EventDataset([val], 'validation', **opts)
+
+    def test_negatives_preserve_positive_targets(self):
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        from SFT_v6.timeline import write_json
+        from SFT_v6.windows import regular_windows
+        with TemporaryDirectory() as tmp:
+            cfg = WindowConfig()
+            path = Path(tmp)/'mine.json'
+            window = regular_windows(self.times['demo'], cfg)[8]
+            row = dict(recording='demo', core_index=8, reason='background', query_frame=window.query_frames[0])
+            write_json(path, dict(schema=1, samples=[row], mining=dict(margin_seconds=.3),
+                                  provenance=dict(split='train', recordings=['demo'], sources=[dict(window=vars(cfg))])))
+            settings = SamplingConfig(hard_negative_fraction=.3, hard_negative_manifest=str(path))
+            ds = EventDataset([self.record], 'train', times_by_id=self.times, sampling=settings)
+            self.assertEqual(sum(s.sample_type == 'hard_negative' for s in ds.samples), 3)
+            for item in ds:
+                if item['sampling']['sample_type'] == 'hard_negative':
+                    self.assertFalse(item['targets']['is_query_inside_event'].any())

@@ -1,0 +1,4 @@
+min_confidence: 0.70
+review_confidence: 0.98
+margin_seconds: 0.30
+max_per_recording_label_stage: 12

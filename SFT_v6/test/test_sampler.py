@@ -72,3 +72,23 @@ class SamplerTests(TestCase):
             self.records[0]['split'] = split
             with self.assertRaisesRegex(ValueError, 'training'):
                 self.schedule()
+
+    def test_mined_windows_and_cap(self):
+        from SFT_v6.windows import regular_windows
+        cfg = WindowConfig()
+        settings = SamplingConfig(budget=20, hard_negative_fraction=.3, hard_negative_manifest='x')
+        frames = regular_windows(self.times['demo'], cfg)
+        def row(i):
+            return dict(recording='demo', core_index=i, query_frame=frames[i].query_frames[0], reason='background')
+        manifest = dict(schema=1, samples=[row(9)], mining={'margin_seconds':.3},
+                        provenance=dict(split='train', recordings=['demo'], sources=[dict(window=vars(cfg))]))
+        def build():
+            return training_schedule(self.records, self.times, self.events, cfg, settings, negatives=manifest)
+        plan = build()
+        self.assertEqual(plan, build())
+        self.assertEqual(Counter(s.sample_type for s in plan), dict(positive=9, hard_negative=3, background=8))
+        self.assertTrue(all(s.window != frames[9] for s in plan if s.sample_type == 'background'))
+        for bad in ([row(9), row(9)], [row(2)], [dict(row(9), recording='missing')]):
+            manifest['samples'] = bad
+            with self.assertRaises(ValueError):
+                build()

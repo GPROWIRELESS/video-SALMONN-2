@@ -13,9 +13,12 @@ from .stage_context import STAGE_FPS, StageContext, digest, require, source_time
 from .timeline import TRACKS, read_json, write_json
 
 
-def select_records(primary, splits, folds_dir=None, fold=None):
+def select_records(primary, splits, folds_dir=None, fold=None, *, final_test=False):
     require(not primary.get('oof') and not primary['all_train'], 'Expected primary manifest')
-    require(splits and set(splits) <= {'train', 'val'}, 'P1 only accepts train and val')
+    if final_test:
+        require(list(splits) == ['test'] and fold is None, 'Final test requires only --splits test')
+    else:
+        require(splits and set(splits) <= {'train', 'val'}, 'Test cache requires --final-test')
     records = [r for r in primary['recordings'] if r['split'] in splits]
     require(all(Path(r['id']).name == r['id'] and r['id'] not in ('', '.', '..') for r in records),
             'Invalid recording ID')
@@ -113,8 +116,8 @@ def build_record(record, header, times, raw, timeline):
     return StageContext(meta, timeline, arrays)
 
 
-def process(run, fps, manifest, splits, folds_dir, fold=None, out=None):
-    records, training = select_records(load_manifest(manifest), splits, folds_dir, fold)
+def process(run, fps, manifest, splits, folds_dir, fold=None, out=None, *, final_test=False):
+    records, training = select_records(load_manifest(manifest), splits, folds_dir, fold, final_test=final_test)
     header, settings, done = inspect_run(run, fps, training)
     header.update(manifest_sha256=digest(manifest), splits=sorted(set(splits)))
     missing = {r['id'] for r in records} - done
@@ -144,7 +147,8 @@ def arguments(parser):
     parser.add_argument('--manifest', type=Path, default=OUTPUT/'manifest.json')
     parser.add_argument('--stage-run', type=Path)
     parser.add_argument('--fps', type=int, choices=STAGE_FPS, required=True)
-    parser.add_argument('--splits', choices=('train', 'val'), nargs='+', default=['train', 'val'])
+    parser.add_argument('--splits', choices=('train', 'val', 'test'), nargs='+', default=['train', 'val'])
+    parser.add_argument('--final-test', action='store_true')
     parser.add_argument('--fold', type=int, help='Only records held out by this training fold')
     parser.add_argument('--folds-dir', type=Path, default=OUTPUT/'folds')
 
@@ -155,7 +159,7 @@ def main():
     parser.add_argument('--out', type=Path, required=True, help='New cache directory')
     args = parser.parse_args()
     result = process(stage_run(args.fps, args.stage_run), args.fps, args.manifest,
-                     args.splits, args.folds_dir, args.fold, args.out)
+                     args.splits, args.folds_dir, args.fold, args.out, final_test=args.final_test)
     print(args.out, result['recordings'], 'recordings')
 
 

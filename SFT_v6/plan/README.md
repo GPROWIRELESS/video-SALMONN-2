@@ -134,7 +134,7 @@ PSM（Patient Side Manipulator，患者侧器械机械臂）在标签中指操�
 
 ## 4. 实施顺序、对照与验收
 
-P0 至 P2 已完成代码和 CPU 检查，[运行说明](../README.md)列出 P2 的实际数据结果及 P1 尚待生成的预测。[P3](p3.md) 已完成代码和 CPU 测试，真实 32B 检查因 GPU 占用暂缓。[P4](p4.md) 已接入全视频推理、区间解码和离线回放，完成 CPU 检查。真实 32B 推理等待 P3 Event checkpoint。P5 尚未实施。现有 v4/v5 输出只读。先跑 CPU（Central Processing Unit，中央处理器）上的接口约定测试和单录像小样本过拟合，再投入多卡训练。
+P0 至 P2 已完成代码和 CPU 检查，[运行说明](../README.md)列出 P2 的实际数据结果及 P1 尚待生成的预测。[P3](p3.md) 已完成代码和 CPU 测试，真实 32B 检查因 GPU 占用暂缓。[P4](p4.md) 已接入全视频推理、区间解码和离线回放，完成 CPU 检查。真实 32B 推理等待 P3 Event checkpoint。[P5](p5.md) 已完成离线评估、校准、难负样本、选模和导出代码及 CPU 测试，等待真实模型输出。现有 v4/v5 输出只读。先跑 CPU（Central Processing Unit，中央处理器）上的接口约定测试和单录像小样本过拟合，再投入多卡训练。
 
 |顺序|模块和交付|进入下一步前的检查|
 |---|---|---|
@@ -143,7 +143,7 @@ P0 至 P2 已完成代码和 CPU 检查，[运行说明](../README.md)列出 P2 
 |P2 短窗数据已完成|[窗口](../windows.py)、[采样](../sampler.py)、[监督](../targets.py)、[数据集](../event_dataset.py)、[检查脚本](../inspect_p2.py)|[六组数据检查](../../output/joint_sft_v6/p2/report.md)通过，含首尾、变帧率、0.15 秒事件、相邻同类、并发异类和跨窗长段测试。0.1 秒规则网格覆盖 192/192 训练段、99/99 验证段。仅训练补样。|
 |P3 模型已接入，GPU 验收暂缓|[模型](../event_model.py)、[监督损失](../event_loss.py)、[训练](../train.py)、[检查](../inspect_p3.py)|58 项 CPU 测试通过，双进程同步另测通过。已核对 8 个真实窗口和 384 个 Stage LoRA 张量的名称、形状。真实 32B 前后向、缓存对比、显存、多卡和小样本过拟合未执行。见 [P3 分项状态](p3.md)。|
 |[P4 推理](p4.md)|[predict.py](../predict.py)、[decode.py](../decode.py)、[replay.py](../replay.py)|人工构造单峰、断裂、反向交接和跨 Stage 长段。用理想分数回放应精确还原可表示区间，保存原始概率后可在不调用 GPU（Graphics Processing Unit，图形处理器）的情况下重新解码|
-|P5 评估|mine.py、calibrate.py、evaluate.py、export.py|无验证样本回流，单手误配不算命中，校准与测试隔离，合并前后 Stage 完全一致|
+|[P5 评估](p5.md)|[mine.py](../mine.py)、[calibrate.py](../calibrate.py)、[evaluate.py](../evaluate.py)、[select_best.py](../select_best.py)、[export.py](../export.py)|无验证样本回流，单手误配不算命中，校准与测试隔离，合并前后 Stage 完全一致|
 
 ### 32B 对照矩阵
 

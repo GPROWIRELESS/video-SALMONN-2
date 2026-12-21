@@ -1,6 +1,6 @@
 """Build a deterministic training epoch without changing the inference grid."""
 from collections import Counter, defaultdict
-from dataclasses import dataclass, replace
+from dataclasses import asdict, dataclass, replace
 from random import Random
 
 import numpy as np
@@ -16,11 +16,17 @@ class SamplingConfig:
     max_anchors_per_instance: int = 16
     budget: int | None = None  # default: one pass worth of regular windows
     jitter: bool = True
+    hard_negative_fraction: float = 0.
+    hard_negative_manifest: str | None = None
+    max_repeats_per_negative: int = 3
 
     def __post_init__(self):
         if not 0 <= self.positive_fraction <= 1 or self.class_balance not in ('natural', 'sqrt', 'uniform'):
             raise ValueError('Invalid positive fraction or class balance')
-        for value in [self.max_anchors_per_instance] + ([] if self.budget is None else [self.budget]):
+        if (not 0 <= self.hard_negative_fraction <= 1-self.positive_fraction
+                or bool(self.hard_negative_fraction) != bool(self.hard_negative_manifest)):
+            raise ValueError('Specify both a valid hard negative fraction and a manifest')
+        for value in [self.max_anchors_per_instance, self.max_repeats_per_negative] + ([] if self.budget is None else [self.budget]):
             if type(value) is not int or value < 1:
                 raise ValueError('Budget and anchor cap must be positive integers')
 
@@ -83,13 +89,38 @@ def _positive(rid, event, times, config, rng, view, jitter):
     return Sample(rid, window, 'positive', event.instance_id, kind, missed)
 
 
-def training_schedule(records, times, instances, config, settings=SamplingConfig(), *, seed=0, epoch=0):
+def safe_background(start, end, spans, margin):
+    return not any(a < end+margin and b > start-margin for a, b in spans)
+
+
+def hard_cores(records, config, manifest):
+    info = manifest['provenance']
+    if (manifest['schema'] != 1 or info['split'] != 'train' or
+            sorted(r['id'] for r in records) != info['recordings'] or
+            not info['sources'] or any(s['window'] != asdict(config) for s in info['sources'])):
+        raise ValueError('Hard negative split or window mismatch')
+    margin = manifest['mining']['margin_seconds']
+    if not 0 <= margin < float('inf'):
+        raise ValueError('Invalid negative margin')
+    cores = {}
+    for row in manifest['samples']:
+        key = row['recording'], row['core_index']
+        if row['reason'] != 'background' or key in cores:
+            raise ValueError('Expected unique background negatives')
+        cores[key] = row['query_frame']
+    return cores, margin
+
+
+def training_schedule(records, times, instances, config, settings=SamplingConfig(), *, seed=0, epoch=0, negatives=None):
     """Return a fixed-size list. A background core has no annotated event, even between queries."""
     _check_train(records)
     if set(instances) != {r['id'] for r in records}:
         raise ValueError('Instance IDs must correspond to the training set')
     rng = Random(f'{seed}:{epoch}')
-    background = []
+    background, hard = [], []
+    if bool(settings.hard_negative_fraction) != (negatives is not None):
+        raise ValueError('Missing or unexpected hard negatives')
+    cores, margin = hard_cores(records, config, negatives) if negatives is not None else ({}, 0.)
     regular_count = 0
     for record in records:
         rid = record['id']
@@ -97,15 +128,28 @@ def training_schedule(records, times, instances, config, settings=SamplingConfig
         spans = [(axis[e.start_frame-1], axis[e.end_frame]) for e in instances[rid]]
         regular = regular_windows(axis, config)
         regular_count += len(regular)
-        for window in regular:
-            if not any(a < window.core_end_seconds and b > window.core_start_seconds for a, b in spans):
+        for index, window in enumerate(regular):
+            if (rid, index) in cores:
+                frame = cores.pop((rid, index))
+                if (frame not in window.query_frames or
+                        not safe_background(window.core_start_seconds, window.core_end_seconds, spans, margin)):
+                    raise ValueError('Unsafe or misaligned hard negative')
+                hard.append(Sample(rid, window, 'hard_negative'))
+            elif safe_background(window.core_start_seconds, window.core_end_seconds, spans, 0.):
                 background.append(Sample(rid, window, 'background'))
     budget = settings.budget or regular_count
     n_positive = round(budget*settings.positive_fraction)
-    if budget > n_positive and not background:
+    if cores:
+        raise ValueError('Unknown hard negative recording or window')
+    n_hard = min(round(budget*settings.hard_negative_fraction),
+                 len(hard)*settings.max_repeats_per_negative, budget-n_positive)
+    if budget > n_positive+n_hard and not background:
         raise ValueError('No background cores available for requested negative budget')
     schedule = [_positive(rid, event, times[rid], config, rng, index+epoch, settings.jitter)
                 for rid, event, index in _anchor_order(instances, n_positive, settings, rng)]
+    while len(schedule) < n_positive+n_hard:
+        rng.shuffle(hard)
+        schedule.extend(hard[:n_positive+n_hard-len(schedule)])
     while len(schedule) < budget:
         rng.shuffle(background)
         schedule.extend(background[:budget-len(schedule)])

@@ -1,0 +1,6 @@
+on_threshold: [0.05, 0.10, 0.20, 0.30, 0.40, 0.50, 0.60, 0.70, 0.80, 0.90]
+off_threshold: [0.05, 0.10, 0.20, 0.30, 0.40, 0.50, 0.60, 0.70]
+max_gap_seconds: [0, 0.1, 0.2, 0.3, 0.5]
+allow_single_peak: [true, false]
+min_instances: 10
+min_recordings: 2

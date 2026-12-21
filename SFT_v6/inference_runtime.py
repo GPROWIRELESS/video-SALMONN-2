@@ -37,6 +37,8 @@ def load_model(checkpoint, device):
         files.append('context_encoder.pt')
     provenance = dict(checkpoint=str(path), model=cfg['model'], prompt_hash=prompt_hash(prompt),
                       config_sha256=digest(root/'config.json'),
+                      training_manifest_sha256=cfg.get('manifest_sha256'),
+                      initialization=cfg.get('initialization'),
                       weights_sha256={name: digest(path/name) for name in files})
     return model, cfg, provenance
 
@@ -52,8 +54,12 @@ def stage_for_record(record, cfg, caches):
     rates = {c['fps'] for c in cfg.get('stage_files', {}).values()}
     if len(rates) > 1:
         raise ValueError('Inconsistent training Stage rates')
-    source = 'oof' if record.get('split') == 'train' else 'held_out'
+    # Outer validation in a P3 fold is still part of the primary training partition.
+    outer = cfg.get('training_fold') if record.get('split') == 'val' else None
+    source = 'oof' if record.get('split') == 'train' or outer else 'held_out'
     ctx = StageContext.load(options[0], rid, source=source, fps=next(iter(rates), None))
+    if outer and ctx.metadata.get('fold') != outer:
+        raise ValueError(f'{rid}: expected Stage context from outer fold {outer}')
     if ctx.metadata['video_sha256'] != digest(record['video']):
         raise ValueError(f'{rid}: Stage cache belongs to a different video')
     return ctx

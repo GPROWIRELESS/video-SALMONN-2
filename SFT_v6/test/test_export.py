@@ -1,0 +1,30 @@
+from copy import deepcopy
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from unittest import TestCase
+
+from SFT_v6.decode_config import load_config
+from SFT_v6.export import export_record
+from SFT_v6.joint_data import STAGES, interval, parse_pair
+from SFT_v6.test.test_decode import fixture
+from SFT_v6.timeline import TRACKS, read_json
+
+
+class ExportTests(TestCase):
+    def test_overlaps_roundtrip_and_missing_stage(self):
+        raw = fixture(('drop ring', 10, 80), ('PSM hit spikes', 45, 90))
+        with TemporaryDirectory() as d:
+            root = Path(d)
+            with self.assertRaises(ValueError):
+                export_record(raw, load_config(), root)
+            stage = {h: {k: [interval('unknown', 1, 50), interval(labels[0], 51, 240)]
+                         for k, labels in STAGES.items()} for h in TRACKS}
+            raw.metadata.update(stage_timeline=deepcopy(stage), stage_metadata=dict(recording_id='ideal'),
+                                stage_mode='none', checkpoint='fixture', weights_sha256={})
+            export_record(raw, load_config(), root)
+            merged = parse_pair({k: read_json(root/f'stage_vlm_{k}.json') for k in STAGES}, 240)
+            for h in TRACKS:
+                for mode in STAGES:
+                    self.assertEqual(merged[h][mode], stage[h][mode])
+            self.assertEqual(merged['left']['events'][1:3], [interval('drop ring', 10, 80),
+                                                           interval('PSM hit spikes', 45, 90)])

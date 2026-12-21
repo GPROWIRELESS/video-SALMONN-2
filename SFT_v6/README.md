@@ -1,6 +1,24 @@
 # SFT_v6 · Event 数据、训练、推理与离线回放
 
-[研究计划](plan/README.md) 的 P2 已完成短窗口、实例采样和边界标签生成。已用 CPU 核对 8 条训练录像和 2 条验证录像。这里的 E00、E02 等名称表示窗口参数，未运行这些模型实验。P3 训练代码已接入，真实 32B 验收暂缓。P4 已完成代码和 CPU 检查，仍待正式 32B Event checkpoint 验收。P5 评估尚未接入。
+[研究计划](plan/README.md) 的 P2 已完成短窗口、实例采样和边界标签生成。已用 CPU 核对 8 条训练录像和 2 条验证录像。这里的 E00、E02 等名称表示窗口参数，未运行这些模型实验。P3 训练代码已接入，真实 32B 验收暂缓。P4 已完成代码和 CPU 检查，仍待正式 32B Event checkpoint 验收。[P5](plan/p5.md) 已接入离线评估、校准、难负样本挖掘、选模和合并导出。
+
+## P5 · Event 离线评估与选模
+
+[运行命令、指标定义和验收范围](plan/p5.md) · [评估配置](configs/p5_evaluation.yaml) · [阈值搜索配置](configs/p5_calibration.yaml) · [难负样本配置](configs/p5_mining.yaml)
+
+已有下方 P4 示例的 `RESULTS/validation` 原始存档后，在仓库根目录运行以下命令。每轮使用独立的输出目录。评估会核对清单、模型来源和视频时间戳，不会重新运行模型。
+
+```bash
+.venv/bin/python -B -m SFT_v6.evaluate --input "$RESULTS/validation" \
+  --out "$RUN/evaluation/epoch-$EPOCH"
+.venv/bin/python -B -m SFT_v6.select_best --reports "$RUN"/evaluation/epoch-* \
+  --out "$RUN/selection"
+```
+
+- [评估](evaluate.py)按录像、手和 Event 类别匹配。结果目录中先看 `report.md`、`metrics.json`、`false_positives.csv` 和 `false_negatives.csv`。
+- [选模](select_best.py)比较同一运行中各轮完整验证结果，按交并比至少 0.5 时的微平均 F1（精确率与召回率的调和平均数）优先排序。保留 `selection/best_event.json` 和解码配置，只引用 Event 权重。
+- [正式校准](calibrate.py)使用训练集内的 Event 折外预测。验证集扫描仅供诊断。[挖掘](mine.py)只使用训练录像，难负样本采样默认关闭。[合并导出](export.py)必须有匹配的 Stage 预测。
+- [测试记录](../output/joint_sft_v6/p5_cpu/unittest.log)共 114 项通过。[理想输入检查](../output/joint_sft_v6/p5_cpu/verified/inspection.json)验证真实时间轴上的区间还原。正式 32B Event 模型成绩尚待实测。
 
 ## P4 · Event 推理与离线回放
 
@@ -26,7 +44,7 @@ RESULTS="output/joint_sft_v6/predictions/$(basename "$RUN")/epoch-$EPOCH"
   --decoder SFT_v6/configs/p4_baseline.yaml --out "$RESULTS/midpoint"
 ```
 
-- **Stage 来源**　`stage.mode: none` 可直接推理。此时额外传入的 Stage 缓存只提供诊断信息。`predicted` 和 `shuffled` 要求通过 `--stage-cache` 指定 P1 缓存根目录，可重复传入。每条录像恰好匹配一个缓存。单视频及验证、测试录像要求留出预测（`held_out`），训练录像通过 `--manifest ... --split train` 使用折外预测（`oof`）。检查录像编号、视频摘要、帧率和源时间轴。当前 P1 构建器仅支持训练集和验证集。
+- **Stage 来源**　`stage.mode: none` 可直接推理。此时额外传入的 Stage 缓存只提供诊断信息。`predicted` 和 `shuffled` 要求通过 `--stage-cache` 指定 P1 缓存根目录，可重复传入。每条录像恰好匹配一个缓存。单视频及验证、测试录像要求留出预测（`held_out`），训练录像通过 `--manifest ... --split train` 使用折外预测（`oof`）。检查录像编号、视频摘要、帧率和源时间轴。P1 构建器默认只处理训练和验证录像。只有显式指定 `--final-test --splits test` 才处理测试录像。按折训练的 P3 模型在其外折验证时使用对应折的 Stage 缓存。
 - **解码**　[默认配置](configs/p4_decoder.yaml)使用 0.50/0.30 双阈值，保留单峰，结合跨窗状态、边界热图和距离回归。[基线配置](configs/p4_baseline.yaml)使用 0.50 单阈值和中点边界。两者均可独立回放。阈值尚未在 P5 校准。
 - **输出**　每条录像一个子目录。`events.json` 为双手 Event 标注格式，`event_segments.json` 给出命名区间的置信度、端点依据及窗口来源。`query_predictions.npz` 保存全部模型分数。回放支持单条录像目录或它的直接父目录，输出放在原目录之外。只需原始存档、NumPy 和 PyYAML，无需模型、视频、Stage 缓存或真实标注。
 
@@ -238,7 +256,7 @@ done
 |---|---|
 |`none`|关闭 Stage 上下文，直接返回空值|
 |`in_sample`|Stage 训练时见过的训练录像，报告中需注明可能偏乐观|
-|`held_out`|Stage 未用于训练的验证录像，可能参与过选模|
+|`held_out`|Stage 训练未见的验证或测试录像。验证录像可能参与过选模|
 |`oof`（Out-of-Fold，折外预测）|指定 `--splits train --fold N --stage-run <该折实验目录>`，仅接受训练清单与第 N 折一致的模型，仅处理该折留出的录像。每折独立目录|
 
 ```python

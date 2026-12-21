@@ -13,7 +13,7 @@ from .timeline import read_json, write_json
 
 def check_cache(directory, args):
     header = read_json(directory/'metadata.json')
-    records, training = select_records(load_manifest(args.manifest), args.splits, args.folds_dir, args.fold)
+    records, training = select_records(load_manifest(args.manifest), args.splits, args.folds_dir, args.fold, final_test=args.final_test)
     run = stage_run(args.fps, args.stage_run or header['stage_run'])
     expected, _, _ = inspect_run(run, args.fps, training)
     expected.update(manifest_sha256=digest(args.manifest), splits=sorted(set(args.splits)))
@@ -49,7 +49,7 @@ def main():
         result = dict(status='pending', fps=args.fps, stage_run=str(run),
                       reason='Training has not produced complete Stage exports yet')
     else:
-        result = process(run, args.fps, args.manifest, args.splits, args.folds_dir, args.fold)
+        result = process(run, args.fps, args.manifest, args.splits, args.folds_dir, args.fold, final_test=args.final_test)
     if args.report:
         write_json(args.report, result)
     print(result)

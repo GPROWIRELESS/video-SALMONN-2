@@ -4,6 +4,7 @@ import numpy as np
 from . import joint_windows
 from .sampler import Sample, SamplingConfig, legacy_schedule, positive_query_counts, training_schedule
 from .targets import event_instances, event_targets
+from .timeline import read_json
 from .windows import WindowConfig, regular_windows, time_axis, window_inputs
 
 
@@ -80,8 +81,9 @@ class EventDataset:
             self.samples = legacy_schedule(records, self.times, config, self.legacy, seed, epoch,
                                            sampling.positive_fraction, train=mode == 'train')
         elif mode == 'train':
+            negatives = read_json(sampling.hard_negative_manifest) if sampling.hard_negative_fraction else None
             self.samples = training_schedule(records, self.times, self.instances, config,
-                                             sampling, seed=seed, epoch=epoch)
+                                             sampling, seed=seed, epoch=epoch, negatives=negatives)
             self.counts = positive_query_counts(self.samples, self.instances)
         else:
             self.samples = [Sample(rid, w, 'regular') for rid, t in self.times.items()
